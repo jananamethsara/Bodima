@@ -1,0 +1,1812 @@
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+} from "firebase/auth";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+  query,
+  orderBy,
+  limit,
+  where,
+  writeBatch,
+} from "firebase/firestore";
+
+import { auth, db } from "./firebase";
+import "./App.css";
+
+const ADMIN_UID = "93Ygo1tVnFZF6DPdZbITmit985x1";
+
+const cookingTeams = [
+  { name: "Team 1", members: ["Sithum", "Ashan"] },
+  { name: "Team 2", members: ["Amila", "Janana"] },
+  { name: "Team 3", members: ["Kaveesha", "Sasanga"] },
+  { name: "Team 4", members: ["Anjana", "Virunaka"] },
+  { name: "Team 5", members: ["Oshan", "Ajmal", "Malindu"] },
+];
+
+const waterMembers = [
+  "Oshan", "Sasanga", "Sithum", "Amila", "Janana",
+  "Virunaka", "Kaveesha", "Ashan", "Ajmal", "Anjana", "Malindu",
+];
+
+const emptyDutyState = {
+  currentIndex: 0,
+  completedIndices: [],
+  cycle: 1,
+};
+
+const translations = {
+  en: {
+    dashboard: "Dashboard",
+    cooking: "Cooking Duty",
+    water: "Water Duty",
+    members: "Members",
+    history: "History",
+    settings: "Settings",
+    logout: "Logout",
+    welcome: "Welcome to Boarding Mate",
+    totalMembers: "Total Members",
+    cookingTeam: "Next Cooking Team",
+    waterPerson: "Next Water Collector",
+    currentCycle: "Current Cycle",
+    scheduled: "Scheduled",
+    actual: "Actually Completed By",
+    selectTeam: "Select the team that cooked",
+    selectPerson: "Select the person who brought water",
+    markCooking: "Mark Cooking Completed",
+    markWater: "Mark Water Completed",
+    login: "Login",
+    email: "Email Address",
+    password: "Password",
+    language: "Language",
+    english: "English",
+    sinhala: "Sinhala",
+    noHistory: "No duty history yet.",
+    loading: "Loading...",
+    adminOnly: "Only Admin can complete duties.",
+    substituteNote: "A substitute can complete the duty. The scheduled turn remains.",
+    cycleFinished: "All turns completed. A new cycle has started.",
+    alreadyCompleted: "This person or team has already completed this cycle.",
+    success: "Duty completed successfully.",
+    error: "Something went wrong.",
+    noMembers: "No members found.",
+    pending: "Pending",
+    done: "Done",
+    next: "Next scheduled",
+    substitute: "Substitute",
+    monthChart: "This Month's Duty Chart",
+    cookingChart: "Cooking Team Monthly Chart",
+    waterChart: "Water Collection Monthly Chart",
+    monthlyCount: "Completed this month",
+    choose: "Choose...",
+    alreadyDone: "Already completed",
+  },
+  si: {
+    dashboard: "ප්‍රධාන පිටුව",
+    cooking: "ආහාර පිසීම",
+    water: "වතුර ගෙන ඒම",
+    members: "සාමාජිකයන්",
+    history: "ඉතිහාසය",
+    settings: "සැකසුම්",
+    logout: "ඉවත් වන්න",
+    welcome: "Boarding Mate වෙත සාදරයෙන් පිළිගනිමු",
+    totalMembers: "මුළු සාමාජිකයන්",
+    cookingTeam: "ඊළඟට උයන කණ්ඩායම",
+    waterPerson: "ඊළඟට වතුර ගෙන එන පුද්ගලයා",
+    currentCycle: "දැනට පවතින වාරය",
+    scheduled: "නියමිත",
+    actual: "ඇත්තටම කළේ",
+    selectTeam: "උයපු කණ්ඩායම තෝරන්න",
+    selectPerson: "වතුර ගෙනා පුද්ගලයා තෝරන්න",
+    markCooking: "උයලා අවසන්",
+    markWater: "වතුර ගෙනැවිත් අවසන්",
+    login: "ඇතුළු වන්න",
+    email: "Email ලිපිනය",
+    password: "මුරපදය",
+    language: "භාෂාව",
+    english: "ඉංග්‍රීසි",
+    sinhala: "සිංහල",
+    noHistory: "තවමත් ඉතිහාසයක් නැත.",
+    loading: "පූරණය වෙමින්...",
+    adminOnly: "රාජකාරිය සම්පූර්ණ කළ හැක්කේ Adminට පමණි.",
+    substituteNote: "ආදේශකයෙකු වැඩ කළත් ඊළඟ නියමිත වාරය වෙනස් නොවේ.",
+    cycleFinished: "සියලුම වාර අවසන්. අලුත් වාරයක් ආරම්භ විය.",
+    alreadyCompleted: "මෙම කණ්ඩායම හෝ පුද්ගලයා මේ වාරයේ දැනටමත් රාජකාරිය කර ඇත.",
+    success: "රාජකාරිය සාර්ථකව සම්පූර්ණ කළා.",
+    error: "දෝෂයක් ඇති වුණා.",
+    noMembers: "සාමාජිකයන් හමු නොවීය.",
+    pending: "ඉතිරිව ඇත",
+    done: "සම්පූර්ණයි",
+    next: "ඊළඟට නියමිතයි",
+    substitute: "ආදේශක",
+    monthChart: "මෙම මාසයේ රාජකාරි සටහන",
+    cookingChart: "ආහාර පිසීමේ මාසික සටහන",
+    waterChart: "වතුර ගෙන ඒමේ මාසික සටහන",
+    monthlyCount: "මෙම මාසයේ සම්පූර්ණ කළ වාර ගණන",
+    choose: "තෝරන්න...",
+    alreadyDone: "දැනටමත් සම්පූර්ණයි",
+  },
+};
+
+function getMonthKey() {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Colombo",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+
+  const year = parts.find((p) => p.type === "year").value;
+  const month = parts.find((p) => p.type === "month").value;
+
+  return `${year}-${month}`;
+}
+
+function getMonthName(language) {
+  return new Intl.DateTimeFormat(
+    language === "si" ? "si-LK" : "en-US",
+    {
+      month: "long",
+      year: "numeric",
+      timeZone: "Asia/Colombo",
+    }
+  ).format(new Date());
+}
+
+function normalizeDutyState(data, total) {
+  const raw = Array.isArray(data?.completedIndices)
+    ? data.completedIndices
+    : [];
+
+  const completedIndices = [
+    ...new Set(
+      raw
+        .map(Number)
+        .filter((i) => Number.isInteger(i) && i >= 0 && i < total)
+    ),
+  ];
+
+  const cycle =
+    Number.isInteger(Number(data?.cycle)) && Number(data.cycle) > 0
+      ? Number(data.cycle)
+      : 1;
+
+  const currentIndex =
+    Number.isInteger(Number(data?.currentIndex)) &&
+    Number(data.currentIndex) >= 0 &&
+    Number(data.currentIndex) < total
+      ? Number(data.currentIndex)
+      : 0;
+
+  return { currentIndex, completedIndices, cycle };
+}
+
+function getNextPendingIndex(startIndex, completedIndices, total) {
+  const done = new Set(completedIndices);
+
+  for (let step = 0; step < total; step++) {
+    const index = (startIndex + step) % total;
+    if (!done.has(index)) return index;
+  }
+
+  return -1;
+}
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+
+  const [language, setLanguage] = useState("en");
+  const t = translations[language];
+
+  const [page, setPage] = useState("dashboard");
+
+  const [members, setMembers] = useState([]);
+  const [membersLoading, setMembersLoading] = useState(true);
+
+  const [cookingState, setCookingState] = useState(emptyDutyState);
+  const [waterState, setWaterState] = useState(emptyDutyState);
+
+  const [selectedCookingName, setSelectedCookingName] = useState("");
+  const [selectedWaterName, setSelectedWaterName] = useState("");
+
+  const [history, setHistory] = useState([]);
+  const [monthlyHistory, setMonthlyHistory] = useState([]);
+
+  const [historyDeleting, setHistoryDeleting] = useState(false);
+
+  const [monthKey, setMonthKey] = useState(getMonthKey);
+  const [dutyLoading, setDutyLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const now = getMonthKey();
+      setMonthKey((old) => old === now ? old : now);
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  // Authentication
+  useEffect(() => {
+    let active = true;
+
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      if (!active) return;
+
+      setUser(currentUser);
+      setIsAdmin(false);
+
+      if (!currentUser) {
+        setAuthLoading(false);
+        return;
+      }
+
+      if (currentUser.uid === ADMIN_UID) {
+        setIsAdmin(true);
+        setAuthLoading(false);
+        return;
+      }
+
+      try {
+        const adminDoc = await getDoc(doc(db, "admins", currentUser.uid));
+        if (active) setIsAdmin(adminDoc.exists());
+      } catch (err) {
+        console.error("Admin check:", err);
+        if (active) setIsAdmin(false);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  // Firestore listeners
+  useEffect(() => {
+    if (!user) return;
+
+    setMembersLoading(true);
+
+    const unsubMembers = onSnapshot(
+      collection(db, "users"),
+      (snapshot) => {
+        setMembers(
+          snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }))
+        );
+        setMembersLoading(false);
+      },
+      (err) => {
+        console.error(err);
+        setMembersLoading(false);
+        setError(err.message);
+      }
+    );
+
+    const unsubCooking = onSnapshot(
+      doc(db, "duties", "cooking"),
+      (snapshot) => {
+        setCookingState(
+          snapshot.exists()
+            ? normalizeDutyState(snapshot.data(), cookingTeams.length)
+            : emptyDutyState
+        );
+      },
+      (err) => setError(err.message)
+    );
+
+    const unsubWater = onSnapshot(
+      doc(db, "duties", "water"),
+      (snapshot) => {
+        setWaterState(
+          snapshot.exists()
+            ? normalizeDutyState(snapshot.data(), waterMembers.length)
+            : emptyDutyState
+        );
+      },
+      (err) => setError(err.message)
+    );
+
+    const historyQuery = query(
+      collection(db, "history"),
+      orderBy("createdAt", "desc"),
+      limit(100)
+    );
+
+    const unsubHistory = onSnapshot(
+      historyQuery,
+      (snapshot) => {
+        setHistory(
+          snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }))
+        );
+      },
+      (err) => {
+        console.error(err);
+        setError(err.message);
+      }
+    );
+
+    return () => {
+      unsubMembers();
+      unsubCooking();
+      unsubWater();
+      unsubHistory();
+    };
+  }, [user]);
+
+  // Monthly History
+  useEffect(() => {
+    if (!user) return;
+
+    const monthlyQuery = query(
+      collection(db, "history"),
+      where("monthKey", "==", monthKey)
+    );
+
+    return onSnapshot(
+      monthlyQuery,
+      (snapshot) => {
+        setMonthlyHistory(
+          snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }))
+        );
+      },
+      (err) => {
+        console.error(err);
+        setError(err.message);
+      }
+    );
+  }, [user, monthKey]);
+
+  // Current scheduled positions
+  const cookingCurrentIndex = useMemo(
+    () =>
+      getNextPendingIndex(
+        cookingState.currentIndex,
+        cookingState.completedIndices,
+        cookingTeams.length
+      ),
+    [cookingState]
+  );
+
+  const waterCurrentIndex = useMemo(
+    () =>
+      getNextPendingIndex(
+        waterState.currentIndex,
+        waterState.completedIndices,
+        waterMembers.length
+      ),
+    [waterState]
+  );
+
+  const cookingCurrentTeam =
+    cookingCurrentIndex >= 0 ? cookingTeams[cookingCurrentIndex] : null;
+
+  const waterCurrentPerson =
+    waterCurrentIndex >= 0 ? waterMembers[waterCurrentIndex] : null;
+
+  // Automatically select scheduled cooking team.
+  useEffect(() => {
+    setSelectedCookingName(cookingCurrentTeam?.name || "");
+  }, [cookingCurrentTeam]);
+
+  // Automatically select scheduled water person.
+  useEffect(() => {
+    setSelectedWaterName(waterCurrentPerson || "");
+  }, [waterCurrentPerson]);
+
+  // Correct selection if selected team is already completed.
+  useEffect(() => {
+    const index = cookingTeams.findIndex(
+      (team) => team.name === selectedCookingName
+    );
+
+    if (index >= 0 && cookingState.completedIndices.includes(index)) {
+      setSelectedCookingName(cookingCurrentTeam?.name || "");
+    }
+  }, [
+    cookingState.completedIndices,
+    cookingCurrentTeam,
+    selectedCookingName,
+  ]);
+
+  // Monthly counts
+  const cookingMonthlyCounts = useMemo(() => {
+    const counts = cookingTeams.map(() => 0);
+
+    monthlyHistory.forEach((item) => {
+      if (item.type !== "cooking") return;
+
+      const index = cookingTeams.findIndex(
+        (team) => team.name === item.actualName
+      );
+
+      if (index >= 0) counts[index] += 1;
+    });
+
+    return counts;
+  }, [monthlyHistory]);
+
+  const waterMonthlyCounts = useMemo(() => {
+    const counts = waterMembers.map(() => 0);
+
+    monthlyHistory.forEach((item) => {
+      if (item.type !== "water") return;
+
+      const index = waterMembers.indexOf(item.actualName);
+      if (index >= 0) counts[index] += 1;
+    });
+
+    return counts;
+  }, [monthlyHistory]);
+
+  const totalCookingCount = cookingMonthlyCounts.reduce(
+    (sum, value) => sum + value,
+    0
+  );
+
+  const totalWaterCount = waterMonthlyCounts.reduce(
+    (sum, value) => sum + value,
+    0
+  );
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    setLoginError("");
+
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      console.error(err);
+      setLoginError("Email or password is incorrect.");
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await signOut(auth);
+      setPage("dashboard");
+      setSelectedCookingName("");
+      setSelectedWaterName("");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function completeDuty(type) {
+    if (!user || !isAdmin) {
+      setError(t.adminOnly);
+      return;
+    }
+
+    if (dutyLoading) return;
+
+    const isCooking = type === "cooking";
+    const total = isCooking ? cookingTeams.length : waterMembers.length;
+
+    const selectedName = isCooking
+      ? selectedCookingName
+      : selectedWaterName;
+
+    const actualIndex = isCooking
+      ? cookingTeams.findIndex((team) => team.name === selectedName)
+      : waterMembers.indexOf(selectedName);
+
+    if (!selectedName || actualIndex < 0) {
+      setError("Please select a valid team or person.");
+      return;
+    }
+
+    const dutyRef = doc(db, "duties", isCooking ? "cooking" : "water");
+    const historyRef = doc(collection(db, "history"));
+    const recordedMonth = getMonthKey();
+
+    setDutyLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const result = await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(dutyRef);
+
+        const saved = normalizeDutyState(
+          snapshot.exists() ? snapshot.data() : emptyDutyState,
+          total
+        );
+
+        const completed = [...saved.completedIndices];
+
+        const scheduledIndex = getNextPendingIndex(
+          saved.currentIndex,
+          completed,
+          total
+        );
+
+        if (scheduledIndex === -1) {
+          throw new Error(
+            "All duties in this cycle are already completed."
+          );
+        }
+
+        if (completed.includes(actualIndex)) {
+          throw new Error(t.alreadyCompleted);
+        }
+
+        const scheduledName = isCooking
+          ? cookingTeams[scheduledIndex].name
+          : waterMembers[scheduledIndex];
+
+        const actualName = isCooking
+          ? cookingTeams[actualIndex].name
+          : waterMembers[actualIndex];
+
+        const isSubstitute = actualIndex !== scheduledIndex;
+
+        const newCompleted = [...completed, actualIndex];
+
+        let nextIndex;
+        let nextCycle = saved.cycle;
+        let cycleFinished = false;
+
+        // Substitute does not change the scheduled turn.
+        if (isSubstitute) {
+          nextIndex = scheduledIndex;
+        } else {
+          nextIndex = getNextPendingIndex(
+            (scheduledIndex + 1) % total,
+            newCompleted,
+            total
+          );
+        }
+
+        // Start a new cycle after all members complete.
+        if (newCompleted.length === total) {
+          cycleFinished = true;
+          nextIndex = 0;
+          nextCycle = saved.cycle + 1;
+        }
+
+        transaction.set(
+          dutyRef,
+          {
+            currentIndex: nextIndex,
+            completedIndices: cycleFinished ? [] : newCompleted,
+            cycle: nextCycle,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+
+        transaction.set(historyRef, {
+          type,
+          scheduledName,
+          actualName,
+          isSubstitute,
+          cycle: saved.cycle,
+          monthKey: recordedMonth,
+          adminUid: user.uid,
+          adminEmail: user.email || "",
+          createdAt: serverTimestamp(),
+        });
+
+        const nextName = isCooking
+          ? cookingTeams[nextIndex]?.name || ""
+          : waterMembers[nextIndex] || "";
+
+        return {
+          cycleFinished,
+          scheduledName,
+          actualName,
+          isSubstitute,
+          nextName,
+        };
+      });
+
+      setMessage(result.cycleFinished ? t.cycleFinished : t.success);
+
+      if (isCooking) {
+        setSelectedCookingName(result.nextName);
+      } else {
+        setSelectedWaterName(result.nextName);
+      }
+    } catch (err) {
+      console.error(`${type} completion error:`, err);
+      setError(err.message || t.error);
+    } finally {
+      setDutyLoading(false);
+    }
+  }
+
+  // Clear all history - Admin only.
+  async function clearAllHistory() {
+    if (!user || !isAdmin || historyDeleting) return;
+
+    const confirmed = window.confirm(
+      language === "si"
+        ? "ඔයාට සියලුම History Records මකා දැමීමට අවශ්‍යද? මෙම ක්‍රියාව නැවත ලබාගත නොහැකියි."
+        : "Are you sure you want to permanently delete ALL history records? This cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    setHistoryDeleting(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const snapshot = await getDocs(collection(db, "history"));
+
+      if (snapshot.empty) {
+        setMessage(
+          language === "si"
+            ? "මැකීමට History Records නැත."
+            : "There are no history records to delete."
+        );
+        return;
+      }
+
+      const documents = snapshot.docs;
+
+      // Firestore batch limit is 500 operations.
+      for (let i = 0; i < documents.length; i += 500) {
+        const batch = writeBatch(db);
+        const chunk = documents.slice(i, i + 500);
+
+        chunk.forEach((historyDoc) => {
+          batch.delete(historyDoc.ref);
+        });
+
+        await batch.commit();
+      }
+
+      setMessage(
+        language === "si"
+          ? "සියලුම History Records සාර්ථකව මකා දැමුවා."
+          : "All history records deleted successfully."
+      );
+    } catch (err) {
+      console.error("Clear history error:", err);
+      setError(
+        language === "si"
+          ? "History මැකීමට නොහැකි වුණා. Firestore permissions පරීක්ෂා කරන්න."
+          : "Failed to delete history. Please check Firestore permissions."
+      );
+    } finally {
+      setHistoryDeleting(false);
+    }
+  }
+
+  if (authLoading) {
+    return (
+      <div style={styles.centerScreen}>
+        <h2>Boarding Mate</h2>
+        <p>{t.loading}</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div style={styles.loginScreen}>
+        <form onSubmit={handleLogin} style={styles.loginCard}>
+          <h1 style={styles.logo}>🏠 Boarding Mate</h1>
+          <p style={styles.muted}>{t.welcome}</p>
+
+          <label style={styles.label}>{t.email}</label>
+          <input
+            style={styles.input}
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+
+          <label style={styles.label}>{t.password}</label>
+          <input
+            style={styles.input}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+
+          {loginError && (
+            <p style={styles.errorText}>{loginError}</p>
+          )}
+
+          <button style={styles.primaryButton} type="submit">
+            {t.login}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  const navigation = [
+    { id: "dashboard", label: t.dashboard, icon: "🏠" },
+    { id: "cooking", label: t.cooking, icon: "🍳" },
+    { id: "water", label: t.water, icon: "💧" },
+    { id: "members", label: t.members, icon: "👥" },
+    { id: "history", label: t.history, icon: "📜" },
+    { id: "settings", label: t.settings, icon: "⚙️" },
+  ];
+
+  return (
+    <div style={styles.app}>
+      <aside style={styles.sidebar}>
+        <div style={styles.brand}>
+          <span style={{ fontSize: 30 }}>🏠</span>
+          <div>
+            <strong>Boarding Mate</strong>
+            <small style={styles.brandSubtitle}>Management System</small>
+          </div>
+        </div>
+
+        <nav style={styles.navigation}>
+          {navigation.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                setPage(item.id);
+                setMessage("");
+                setError("");
+              }}
+              style={{
+                ...styles.navButton,
+                ...(page === item.id ? styles.activeNav : {}),
+              }}
+            >
+              <span>{item.icon}</span>
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div style={styles.sidebarBottom}>
+          <div style={styles.userInfo}>
+            <strong>{user.email}</strong>
+            <small>{isAdmin ? "Administrator" : "Member"}</small>
+          </div>
+
+          <button style={styles.logoutButton} onClick={handleLogout}>
+            ↪ {t.logout}
+          </button>
+        </div>
+      </aside>
+
+      <main style={styles.main}>
+        <header style={styles.topbar}>
+          <div>
+            <h2 style={{ margin: 0 }}>
+              {navigation.find((item) => item.id === page)?.label}
+            </h2>
+            <small style={styles.muted}>{t.welcome}</small>
+          </div>
+
+          <select
+            style={styles.languageSelect}
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+          >
+            <option value="en">English</option>
+            <option value="si">සිංහල</option>
+          </select>
+        </header>
+
+        {(message || error) && (
+          <div
+            style={{
+              ...styles.notice,
+              background: error ? "#fff0ed" : "#eaf8ee",
+              color: error ? "#b42318" : "#18743a",
+            }}
+          >
+            <span>{error || message}</span>
+            <button
+              onClick={() => {
+                setMessage("");
+                setError("");
+              }}
+              style={styles.closeNotice}
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {page === "dashboard" && (
+          <section>
+            <h2>{t.welcome}</h2>
+
+            <div style={styles.statsGrid}>
+              <StatCard
+                title={t.totalMembers}
+                value={members.length}
+                icon="👥"
+              />
+
+              <StatCard
+                title={t.cookingTeam}
+                value={cookingCurrentTeam?.name ?? "-"}
+                members={cookingCurrentTeam?.members ?? []}
+                icon="🍳"
+              />
+
+              <StatCard
+                title={t.waterPerson}
+                value={waterCurrentPerson ?? "-"}
+                members={waterCurrentPerson ? [waterCurrentPerson] : []}
+                icon="💧"
+              />
+
+              <StatCard
+                title={t.currentCycle}
+                value={`Cooking ${cookingState.cycle} / Water ${waterState.cycle}`}
+                icon="🔄"
+              />
+            </div>
+
+            <div style={styles.monthHeading}>
+              <div>
+                <h2>{t.monthChart}</h2>
+                <p style={styles.muted}>{getMonthName(language)}</p>
+              </div>
+            </div>
+
+            <div style={styles.contentCard}>
+              <div style={styles.chartTitleRow}>
+                <h3>🍳 {t.cookingChart}</h3>
+                <strong style={styles.totalCount}>
+                  {totalCookingCount}
+                </strong>
+              </div>
+
+              <div style={styles.chartGrid}>
+                {cookingTeams.map((team, index) => (
+                  <MonthlyDutyCard
+                    key={team.name}
+                    title={team.name}
+                    members={team.members}
+                    count={cookingMonthlyCounts[index]}
+                    t={t}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div style={styles.contentCard}>
+              <div style={styles.chartTitleRow}>
+                <h3>💧 {t.waterChart}</h3>
+                <strong style={styles.totalCount}>
+                  {totalWaterCount}
+                </strong>
+              </div>
+
+              <div style={styles.chartGrid}>
+                {waterMembers.map((person, index) => (
+                  <MonthlyDutyCard
+                    key={person}
+                    title={person}
+                    count={waterMonthlyCounts[index]}
+                    t={t}
+                  />
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {page === "cooking" && (
+          <section>
+            <div style={styles.contentCard}>
+              <h2>🍳 {t.cooking}</h2>
+              <p style={styles.muted}>{t.substituteNote}</p>
+
+              <div style={styles.highlightCard}>
+                <small>{t.scheduled}</small>
+                <h1>{cookingCurrentTeam?.name ?? "-"}</h1>
+
+                <div style={styles.highlightNames}>
+                  {cookingCurrentTeam?.members.map((name) => (
+                    <span key={name} style={styles.memberHighlight}>
+                      {name}
+                    </span>
+                  ))}
+                </div>
+
+                <small>
+                  {t.currentCycle}: {cookingState.cycle}
+                </small>
+              </div>
+
+              {isAdmin ? (
+                <>
+                  <h3>{t.selectTeam}</h3>
+
+                  <select
+                    style={styles.input}
+                    value={selectedCookingName}
+                    onChange={(e) => setSelectedCookingName(e.target.value)}
+                    disabled={dutyLoading || cookingCurrentIndex === -1}
+                  >
+                    <option value="">{t.choose}</option>
+
+                    {cookingTeams.map((team, index) => {
+                      const done =
+                        cookingState.completedIndices.includes(index);
+
+                      return (
+                        <option
+                          key={team.name}
+                          value={team.name}
+                          disabled={done}
+                        >
+                          {team.name} - {team.members.join(", ")}
+                          {index === cookingCurrentIndex ? " (Scheduled)" : ""}
+                          {done ? ` - ${t.alreadyDone}` : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  <p style={styles.smallText}>
+                    {t.actual}: {selectedCookingName || "-"}
+                  </p>
+
+                  <button
+                    style={{
+                      ...styles.primaryButton,
+                      opacity:
+                        dutyLoading ||
+                        cookingCurrentIndex === -1 ||
+                        !selectedCookingName ||
+                        cookingState.completedIndices.includes(
+                          cookingTeams.findIndex(
+                            (team) => team.name === selectedCookingName
+                          )
+                        )
+                          ? 0.55
+                          : 1,
+                    }}
+                    disabled={
+                      dutyLoading ||
+                      cookingCurrentIndex === -1 ||
+                      !selectedCookingName ||
+                      cookingTeams.findIndex(
+                        (team) => team.name === selectedCookingName
+                      ) < 0 ||
+                      cookingState.completedIndices.includes(
+                        cookingTeams.findIndex(
+                          (team) => team.name === selectedCookingName
+                        )
+                      )
+                    }
+                    onClick={() => completeDuty("cooking")}
+                  >
+                    {dutyLoading ? t.loading : t.markCooking}
+                  </button>
+                </>
+              ) : (
+                <p style={styles.muted}>{t.adminOnly}</p>
+              )}
+            </div>
+
+            <div style={styles.contentCard}>
+              <h3>{t.cooking}</h3>
+
+              {cookingTeams.map((team, index) => (
+                <DutyRow
+                  key={team.name}
+                  name={team.name}
+                  detail={team.members.join(", ")}
+                  completed={cookingState.completedIndices.includes(index)}
+                  current={cookingCurrentIndex === index}
+                  t={t}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {page === "water" && (
+          <section>
+            <div style={styles.contentCard}>
+              <h2>💧 {t.water}</h2>
+              <p style={styles.muted}>{t.substituteNote}</p>
+
+              <div style={styles.highlightCard}>
+                <small>{t.scheduled}</small>
+                <h1>{waterCurrentPerson ?? "-"}</h1>
+                <small>
+                  {t.currentCycle}: {waterState.cycle}
+                </small>
+              </div>
+
+              {isAdmin ? (
+                <>
+                  <h3>{t.selectPerson}</h3>
+
+                  <select
+                    style={styles.input}
+                    value={selectedWaterName}
+                    onChange={(e) => setSelectedWaterName(e.target.value)}
+                    disabled={dutyLoading || waterCurrentIndex === -1}
+                  >
+                    <option value="">{t.choose}</option>
+
+                    {waterMembers.map((person, index) => {
+                      const done =
+                        waterState.completedIndices.includes(index);
+
+                      return (
+                        <option
+                          key={person}
+                          value={person}
+                          disabled={done}
+                        >
+                          {person}
+                          {index === waterCurrentIndex ? " (Scheduled)" : ""}
+                          {done ? ` - ${t.alreadyDone}` : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  <p style={styles.smallText}>
+                    {t.actual}: {selectedWaterName || "-"}
+                  </p>
+
+                  <button
+                    style={{
+                      ...styles.primaryButton,
+                      opacity:
+                        dutyLoading ||
+                        waterCurrentIndex === -1 ||
+                        !selectedWaterName ||
+                        waterMembers.indexOf(selectedWaterName) < 0 ||
+                        waterState.completedIndices.includes(
+                          waterMembers.indexOf(selectedWaterName)
+                        )
+                          ? 0.55
+                          : 1,
+                    }}
+                    disabled={
+                      dutyLoading ||
+                      waterCurrentIndex === -1 ||
+                      !selectedWaterName ||
+                      waterMembers.indexOf(selectedWaterName) < 0 ||
+                      waterState.completedIndices.includes(
+                        waterMembers.indexOf(selectedWaterName)
+                      )
+                    }
+                    onClick={() => completeDuty("water")}
+                  >
+                    {dutyLoading ? t.loading : t.markWater}
+                  </button>
+                </>
+              ) : (
+                <p style={styles.muted}>{t.adminOnly}</p>
+              )}
+            </div>
+
+            <div style={styles.contentCard}>
+              <h3>{t.water}</h3>
+
+              {waterMembers.map((person, index) => (
+                <DutyRow
+                  key={person}
+                  name={`${index + 1}. ${person}`}
+                  completed={waterState.completedIndices.includes(index)}
+                  current={waterCurrentIndex === index}
+                  t={t}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {page === "members" && (
+          <section style={styles.contentCard}>
+            <h2>👥 {t.members}</h2>
+
+            {membersLoading ? (
+              <p>{t.loading}</p>
+            ) : members.length === 0 ? (
+              <p>{t.noMembers}</p>
+            ) : (
+              members.map((member) => (
+                <div key={member.id} style={styles.listRow}>
+                  <div>
+                    <strong>
+                      {member.name ||
+                        member.displayName ||
+                        member.email ||
+                        member.id}
+                    </strong>
+                    <p style={styles.smallText}>{member.email || ""}</p>
+                  </div>
+
+                  <span style={styles.status}>
+                    {member.role || "member"}
+                  </span>
+                </div>
+              ))
+            )}
+          </section>
+        )}
+
+        {page === "history" && (
+          <section style={styles.contentCard}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 15,
+                marginBottom: 15,
+              }}
+            >
+              <h2 style={{ margin: 0 }}>📜 {t.history}</h2>
+
+              {isAdmin && (
+                <button
+                  onClick={clearAllHistory}
+                  disabled={historyDeleting}
+                  style={{
+                    background: historyDeleting ? "#999" : "#dc3545",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: 10,
+                    padding: "12px 18px",
+                    fontWeight: "bold",
+                    cursor: historyDeleting ? "not-allowed" : "pointer",
+                    opacity: historyDeleting ? 0.7 : 1,
+                  }}
+                >
+                  {historyDeleting
+                    ? language === "si"
+                      ? "මකමින්..."
+                      : "Deleting..."
+                    : language === "si"
+                      ? "🗑 සියලුම History මකන්න"
+                      : "🗑 Clear All History"}
+                </button>
+              )}
+            </div>
+
+            {history.length === 0 ? (
+              <p>{t.noHistory}</p>
+            ) : (
+              history.map((item) => (
+                <div key={item.id} style={styles.historyCard}>
+                  <strong>
+                    {item.type === "cooking" ? "🍳 Cooking" : "💧 Water"}
+                  </strong>
+
+                  <p>{t.scheduled}: {item.scheduledName}</p>
+                  <p>{t.actual}: {item.actualName}</p>
+
+                  {item.isSubstitute && (
+                    <span style={styles.substituteBadge}>
+                      {t.substitute}
+                    </span>
+                  )}
+
+                  <p style={styles.smallText}>
+                    Cycle: {item.cycle ?? 1}
+                  </p>
+
+                  <p style={styles.smallText}>
+                    Admin: {item.adminEmail || item.adminUid || "-"}
+                  </p>
+
+                  <p style={styles.smallText}>
+                    {item.createdAt?.toDate
+                      ? item.createdAt.toDate().toLocaleString()
+                      : ""}
+                  </p>
+                </div>
+              ))
+            )}
+          </section>
+        )}
+
+        {page === "settings" && (
+          <section style={styles.contentCard}>
+            <h2>⚙️ {t.settings}</h2>
+
+            <label style={styles.label}>{t.language}</label>
+
+            <select
+              style={styles.input}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+            >
+              <option value="en">{t.english}</option>
+              <option value="si">{t.sinhala}</option>
+            </select>
+
+            <div style={styles.infoBox}>
+              <strong>Account</strong>
+              <p>{user.email}</p>
+              <p>{isAdmin ? "Administrator" : "Member"}</p>
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function StatCard({ title, value, members = [], icon }) {
+  return (
+    <div style={styles.statCard}>
+      <span style={{ fontSize: 26 }}>{icon}</span>
+      <p style={styles.smallText}>{title}</p>
+      <h2 style={{ marginBottom: members.length ? 12 : 0 }}>{value}</h2>
+
+      {members.length > 0 && (
+        <div style={styles.statDetailHighlight}>
+          {members.map((name) => (
+            <span key={name} style={styles.memberHighlight}>
+              {name}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MonthlyDutyCard({ title, members = [], count, t }) {
+  const completed = count > 0;
+
+  return (
+    <div
+      style={{
+        ...styles.monthlyCard,
+        ...(completed ? styles.monthlyCardDone : {}),
+      }}
+    >
+      <div style={styles.monthlyCardTop}>
+        <div style={{ minWidth: 0 }}>
+          <strong style={styles.monthlyCardName}>{title}</strong>
+
+          {members.length > 0 && (
+            <div style={styles.teamMemberNames}>
+              {members.map((name) => (
+                <span key={name}>{name}</span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div
+          style={{
+            ...styles.checkBox,
+            ...(completed ? styles.checkBoxDone : {}),
+          }}
+        >
+          {completed ? "✓" : ""}
+        </div>
+      </div>
+
+      <div style={styles.monthlyCardBottom}>
+        <span>{t.monthlyCount}</span>
+        <strong>{count}</strong>
+      </div>
+
+      {completed && (
+        <div style={styles.monthlyProgressTrack}>
+          <div
+            style={{
+              ...styles.monthlyProgress,
+              width: `${Math.min(count * 20, 100)}%`,
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DutyRow({ name, detail, completed, current, t }) {
+  return (
+    <div
+      style={{
+        ...styles.listRow,
+        ...(current ? styles.currentRow : {}),
+      }}
+    >
+      <div>
+        <strong>{name}</strong>
+        {detail && <p style={styles.smallText}>{detail}</p>}
+        {current && (
+          <small style={{ color: "#c76a18" }}>{t.next}</small>
+        )}
+      </div>
+
+      <span
+        style={{
+          ...styles.status,
+          background: completed ? "#dff5e5" : "#fff0d9",
+          color: completed ? "#18743a" : "#9a5b00",
+        }}
+      >
+        {completed ? t.done : t.pending}
+      </span>
+    </div>
+  );
+}
+
+const styles = {
+  app: {
+    minHeight: "100vh",
+    display: "flex",
+    flexDirection: "column",
+    background: "#fffaf4",
+    color: "#493b31",
+    fontFamily: '"DM Sans", "Noto Sans Sinhala", sans-serif',
+    width: "100%",
+  },
+
+  sidebar: {
+    width: "100%",
+    minHeight: "auto",
+    height: "auto",
+    background: "#fff",
+    borderRight: "none",
+    borderBottom: "1px solid #eee5da",
+    padding: "18px 35px 14px",
+    boxSizing: "border-box",
+    display: "flex",
+    flexDirection: "column",
+    flexShrink: 0,
+    gap: 12,
+  },
+
+  brand: {
+    display: "flex",
+    alignItems: "center",
+    gap: 13,
+    padding: "0 5px 12px",
+    borderBottom: "1px solid #eee5da",
+    fontSize: 28,
+  },
+
+  brandSubtitle: {
+    display: "block",
+    fontSize: 12,
+    color: "#968679",
+    marginTop: 3,
+  },
+
+  navigation: {
+    display: "flex",
+    flexDirection: "row",
+    flexWrap: "nowrap",
+    alignItems: "center",
+    gap: 9,
+    marginTop: 0,
+    overflowX: "auto",
+    overflowY: "hidden",
+    padding: "3px 0 7px",
+    scrollbarWidth: "thin",
+  },
+
+  navButton: {
+    border: "none",
+    background: "transparent",
+    padding: "12px 17px",
+    textAlign: "center",
+    borderRadius: 12,
+    cursor: "pointer",
+    fontSize: 13,
+    display: "flex",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    color: "#837467",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+    minHeight: 43,
+  },
+
+  activeNav: {
+    background: "#fff0df",
+    color: "#cf7830",
+    fontWeight: "bold",
+  },
+
+  sidebarBottom: {
+    display: "flex",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 15,
+    marginTop: 5,
+    paddingTop: 10,
+    borderTop: "1px solid #eee5da",
+  },
+
+  userInfo: {
+    display: "grid",
+    gap: 3,
+    overflowWrap: "anywhere",
+    fontSize: 12,
+  },
+
+  logoutButton: {
+    padding: "9px 17px",
+    border: "1px solid #eaded2",
+    background: "#fff",
+    borderRadius: 9,
+    cursor: "pointer",
+    flexShrink: 0,
+  },
+
+  main: {
+    flex: 1,
+    padding: "25px 35px",
+    minWidth: 0,
+    maxWidth: 1500,
+    margin: "0 auto",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+
+  topbar: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 15,
+    marginBottom: 28,
+    paddingBottom: 15,
+    borderBottom: "1px solid #eee5da",
+  },
+
+  languageSelect: {
+    padding: 10,
+    border: "1px solid #ddd5c9",
+    borderRadius: 8,
+    background: "#fff",
+  },
+
+  statsGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+    gap: 16,
+    margin: "25px 0",
+  },
+
+  statCard: {
+    background: "#fff",
+    border: "1px solid #eee8df",
+    borderRadius: 18,
+    padding: 22,
+    boxShadow: "0 4px 18px rgba(87, 60, 35, .055)",
+    minWidth: 0,
+  },
+
+  statDetailHighlight: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 7,
+    marginTop: 10,
+  },
+
+  memberHighlight: {
+    display: "inline-block",
+    background: "#fff0df",
+    color: "#b85d12",
+    border: "1px solid #f3d1ad",
+    borderRadius: 8,
+    padding: "7px 11px",
+    fontSize: 13,
+    fontWeight: "bold",
+  },
+
+  contentCard: {
+    background: "#fff",
+    border: "1px solid #eee5da",
+    borderRadius: 18,
+    padding: 25,
+    marginBottom: 20,
+    boxShadow: "0 4px 18px rgba(87, 60, 35, .055)",
+    minWidth: 0,
+  },
+
+  highlightCard: {
+    background: "linear-gradient(115deg, #fff0dc, #fff8ee)",
+    border: "1px solid #f4dfc7",
+    borderRadius: 16,
+    padding: 23,
+    margin: "20px 0",
+  },
+
+  highlightNames: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 8,
+    margin: "12px 0",
+  },
+
+  primaryButton: {
+    background: "linear-gradient(135deg, #f4ad63, #e68a36)",
+    color: "#fff",
+    border: "none",
+    borderRadius: 12,
+    padding: "14px 20px",
+    marginTop: 12,
+    cursor: "pointer",
+    fontWeight: "bold",
+    width: "100%",
+    minHeight: 49,
+  },
+
+  input: {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: 14,
+    border: "1px solid #ddd5c9",
+    borderRadius: 11,
+    background: "#fff",
+    margin: "8px 0 15px",
+    fontSize: 14,
+  },
+
+  label: {
+    display: "block",
+    fontWeight: "bold",
+    fontSize: 13,
+    marginTop: 15,
+  },
+
+  listRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+    padding: "15px 8px",
+    borderBottom: "1px solid #f0ede7",
+  },
+
+  currentRow: {
+    background: "#fff7ec",
+    borderRadius: 10,
+  },
+
+  status: {
+    padding: "7px 11px",
+    borderRadius: 20,
+    background: "#fff0d9",
+    color: "#9a5b00",
+    fontSize: 12,
+    whiteSpace: "nowrap",
+  },
+
+  smallText: {
+    color: "#968679",
+    fontSize: 12,
+    margin: "5px 0",
+  },
+
+  muted: {
+    color: "#968679",
+    fontSize: 13,
+  },
+
+  notice: {
+    padding: 14,
+    borderRadius: 12,
+    marginBottom: 20,
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
+
+  closeNotice: {
+    border: "none",
+    background: "transparent",
+    fontSize: 20,
+    cursor: "pointer",
+  },
+
+  historyCard: {
+    borderBottom: "1px solid #eee5da",
+    padding: "16px 5px",
+    overflowWrap: "anywhere",
+  },
+
+  substituteBadge: {
+    display: "inline-block",
+    background: "#fff0d9",
+    color: "#9a5b00",
+    padding: "5px 10px",
+    borderRadius: 15,
+    fontSize: 11,
+  },
+
+  infoBox: {
+    background: "#fff8ee",
+    border: "1px solid #eee5da",
+    borderRadius: 12,
+    padding: 17,
+    marginTop: 20,
+  },
+
+  loginScreen: {
+    minHeight: "100vh",
+    background: "linear-gradient(135deg, #fff8ee, #f6ebdc)",
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+    boxSizing: "border-box",
+  },
+
+  loginCard: {
+    width: "100%",
+    maxWidth: 420,
+    padding: 35,
+    background: "#fff",
+    borderRadius: 20,
+    boxShadow: "0 8px 35px rgba(0,0,0,0.07)",
+    border: "1px solid #eee5da",
+  },
+
+  logo: {
+    color: "#c76a18",
+    marginBottom: 8,
+  },
+
+  errorText: {
+    color: "#b42318",
+    fontSize: 13,
+  },
+
+  centerScreen: {
+    minHeight: "100vh",
+    display: "grid",
+    placeContent: "center",
+    textAlign: "center",
+  },
+
+  monthHeading: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 12,
+    margin: "30px 0 15px",
+  },
+
+  chartTitleRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 18,
+  },
+
+  totalCount: {
+    background: "#eaf8ee",
+    color: "#18743a",
+    borderRadius: 10,
+    padding: "8px 13px",
+    fontSize: 18,
+  },
+
+  chartGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+    gap: 12,
+  },
+
+  monthlyCard: {
+    background: "#faf9f6",
+    border: "1px solid #eee8df",
+    borderRadius: 14,
+    padding: 15,
+    minWidth: 0,
+  },
+
+  monthlyCardDone: {
+    background: "#eaf8ee",
+    border: "1px solid #b8e2c3",
+  },
+
+  monthlyCardTop: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+
+  monthlyCardName: {
+    display: "block",
+    fontSize: 15,
+    overflowWrap: "anywhere",
+  },
+
+  teamMemberNames: {
+    display: "grid",
+    gap: 4,
+    marginTop: 8,
+    color: "#68746c",
+    fontSize: 12,
+  },
+
+  checkBox: {
+    width: 27,
+    height: 27,
+    minWidth: 27,
+    border: "2px solid #d8d4ca",
+    borderRadius: 7,
+    display: "grid",
+    placeItems: "center",
+    color: "#fff",
+    fontWeight: "bold",
+    background: "#fff",
+  },
+
+  checkBoxDone: {
+    background: "#269653",
+    borderColor: "#269653",
+  },
+
+  monthlyCardBottom: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 17,
+    fontSize: 11,
+    color: "#788078",
+  },
+
+  monthlyProgressTrack: {
+    height: 5,
+    background: "#d9eadc",
+    borderRadius: 10,
+    overflow: "hidden",
+    marginTop: 10,
+  },
+
+  monthlyProgress: {
+    height: "100%",
+    background: "#269653",
+    borderRadius: 10,
+    transition: "width 0.2s ease",
+  },
+};
+
+export default App;
