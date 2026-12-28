@@ -4,6 +4,7 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
+  sendPasswordResetEmail,
 } from "firebase/auth";
 import {
   collection,
@@ -67,6 +68,13 @@ const translations = {
     login: "Login",
     email: "Email Address",
     password: "Password",
+    forgotPassword: "Forgot Password?",
+    sendingReset: "Sending...",
+    resetSent: "Password reset link sent! Please check your email inbox.",
+    resetEmailRequired: "Please enter your email address first.",
+    resetInvalidEmail: "Please enter a valid email address.",
+    resetTooMany: "Too many attempts. Please try again later.",
+    resetFailed: "Unable to send reset email. Please try again.",
     language: "Language",
     english: "English",
     sinhala: "Sinhala",
@@ -112,6 +120,13 @@ const translations = {
     login: "ඇතුළු වන්න",
     email: "Email ලිපිනය",
     password: "මුරපදය",
+    forgotPassword: "මුරපදය අමතකද?",
+    sendingReset: "යවමින්...",
+    resetSent: "මුරපදය වෙනස් කිරීමේ Link එක Email වෙත යැව්වා. Inbox එක පරීක්ෂා කරන්න.",
+    resetEmailRequired: "මුලින්ම Email ලිපිනය ඇතුළත් කරන්න.",
+    resetInvalidEmail: "නිවැරදි Email ලිපිනයක් ඇතුළත් කරන්න.",
+    resetTooMany: "උත්සාහයන් වැඩියි. පසුව නැවත උත්සාහ කරන්න.",
+    resetFailed: "Reset Email යැවීමට නොහැකි වුණා. නැවත උත්සාහ කරන්න.",
     language: "භාෂාව",
     english: "ඉංග්‍රීසි",
     sinhala: "සිංහල",
@@ -208,6 +223,11 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
+
+  // Forgot Password states
+  const [resetMessage, setResetMessage] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
 
   const [language, setLanguage] = useState("en");
   const t = translations[language];
@@ -479,12 +499,47 @@ function App() {
   async function handleLogin(event) {
     event.preventDefault();
     setLoginError("");
+    setResetMessage("");
+    setResetError("");
 
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err) {
       console.error(err);
       setLoginError("Email or password is incorrect.");
+    }
+  }
+
+  // Forgot Password
+  async function handleForgotPassword() {
+    setResetMessage("");
+    setResetError("");
+    setLoginError("");
+
+    const userEmail = email.trim();
+
+    if (!userEmail) {
+      setResetError(t.resetEmailRequired);
+      return;
+    }
+
+    setResetLoading(true);
+
+    try {
+      await sendPasswordResetEmail(auth, userEmail);
+      setResetMessage(t.resetSent);
+    } catch (err) {
+      console.error("Password reset error:", err);
+
+      if (err.code === "auth/invalid-email") {
+        setResetError(t.resetInvalidEmail);
+      } else if (err.code === "auth/too-many-requests") {
+        setResetError(t.resetTooMany);
+      } else {
+        setResetError(t.resetFailed);
+      }
+    } finally {
+      setResetLoading(false);
     }
   }
 
@@ -723,7 +778,11 @@ function App() {
             style={styles.input}
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setResetMessage("");
+              setResetError("");
+            }}
             required
           />
 
@@ -735,6 +794,25 @@ function App() {
             onChange={(e) => setPassword(e.target.value)}
             required
           />
+
+          <div style={styles.forgotPasswordRow}>
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              disabled={resetLoading}
+              style={styles.forgotPasswordButton}
+            >
+              {resetLoading ? t.sendingReset : t.forgotPassword}
+            </button>
+          </div>
+
+          {resetMessage && (
+            <p style={styles.successText}>{resetMessage}</p>
+          )}
+
+          {resetError && (
+            <p style={styles.errorText}>{resetError}</p>
+          )}
 
           {loginError && (
             <p style={styles.errorText}>{loginError}</p>
@@ -1589,6 +1667,29 @@ const styles = {
     marginTop: 15,
   },
 
+  forgotPasswordRow: {
+    textAlign: "right",
+    marginTop: -8,
+    marginBottom: 12,
+  },
+
+  forgotPasswordButton: {
+    border: "none",
+    background: "transparent",
+    color: "#d47b32",
+    fontWeight: "bold",
+    cursor: "pointer",
+    fontSize: 13,
+    padding: "5px 0",
+  },
+
+  successText: {
+    color: "#18743a",
+    fontSize: 13,
+    lineHeight: 1.6,
+    overflowWrap: "anywhere",
+  },
+
   listRow: {
     display: "flex",
     justifyContent: "space-between",
@@ -1691,6 +1792,8 @@ const styles = {
   errorText: {
     color: "#b42318",
     fontSize: 13,
+    lineHeight: 1.6,
+    overflowWrap: "anywhere",
   },
 
   centerScreen: {
