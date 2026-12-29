@@ -21,7 +21,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 
-import { auth, db } from "./firebase";
+import { auth, db, enableNotificationsForUser } from "./firebase";
 import "./App.css";
 
 const ADMIN_UID = "93Ygo1tVnFZF6DPdZbITmit985x1";
@@ -39,15 +39,49 @@ const waterMembers = [
   "Virunaka", "Kaveesha", "Ashan", "Ajmal", "Anjana", "Malindu",
 ];
 
-// Each new duty has its own independent rotation order.
-const kitchenWasteMembers = ["Janana", "Oshan", "Anjana", "Sithum", "Malindu", "Kaveesha", "Amila", "Ajmal", "Sasanga", "Virunaka", "Ashan"];
-const polytheneMembers = ["Ajmal", "Kaveesha", "Ashan", "Malindu", "Sasanga", "Janana", "Virunaka", "Oshan", "Anjana", "Amila", "Sithum"];
-const toiletCleaningMembers = ["Virunaka", "Amila", "Sasanga", "Oshan", "Ashan", "Anjana", "Sithum", "Malindu", "Janana", "Kaveesha", "Ajmal"];
+const kitchenWasteMembers = [
+  "Janana", "Oshan", "Anjana", "Sithum", "Malindu", "Kaveesha",
+  "Amila", "Ajmal", "Sasanga", "Virunaka", "Ashan",
+];
+
+const polytheneMembers = [
+  "Ajmal", "Kaveesha", "Ashan", "Malindu", "Sasanga", "Janana",
+  "Virunaka", "Oshan", "Anjana", "Amila", "Sithum",
+];
+
+const toiletCleaningMembers = [
+  "Virunaka", "Amila", "Sasanga", "Oshan", "Ashan", "Anjana",
+  "Sithum", "Malindu", "Janana", "Kaveesha", "Ajmal",
+];
 
 const individualDuties = [
-  { id: "kitchenWaste", type: "kitchenWaste", page: "kitchenWaste", titleEn: "Kitchen Waste", titleSi: "ඉඳුල් බාල්දිය ඉවත් කිරීම", icon: "🪣", members: kitchenWasteMembers },
-  { id: "polythene", type: "polythene", page: "polythene", titleEn: "Polythene", titleSi: "පොලිතීන් අපද්‍රව්‍ය බැහැර කිරීම", icon: "♻️", members: polytheneMembers },
-  { id: "toiletCleaning", type: "toiletCleaning", page: "toiletCleaning", titleEn: "Toilet Cleaning", titleSi: "වැසිකිළිය පිරිසිදු කිරීම", icon: "🚽", members: toiletCleaningMembers },
+  {
+    id: "kitchenWaste",
+    type: "kitchenWaste",
+    page: "kitchenWaste",
+    titleEn: "Kitchen Waste",
+    titleSi: "ඉඳුල් බාල්දිය ඉවත් කිරීම",
+    icon: "🪣",
+    members: kitchenWasteMembers,
+  },
+  {
+    id: "polythene",
+    type: "polythene",
+    page: "polythene",
+    titleEn: "Polythene",
+    titleSi: "පොලිතීන් අපද්‍රව්‍ය බැහැර කිරීම",
+    icon: "♻️",
+    members: polytheneMembers,
+  },
+  {
+    id: "toiletCleaning",
+    type: "toiletCleaning",
+    page: "toiletCleaning",
+    titleEn: "Toilet Cleaning",
+    titleSi: "වැසිකිළිය පිරිසිදු කිරීම",
+    icon: "🚽",
+    members: toiletCleaningMembers,
+  },
 ];
 
 const emptyDutyState = {
@@ -112,6 +146,7 @@ const translations = {
     choose: "Choose...",
     alreadyDone: "Already completed",
   },
+
   si: {
     dashboard: "ප්‍රධාන පිටුව",
     cooking: "ආහාර පිසීම",
@@ -241,7 +276,6 @@ function App() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  // Forgot Password states
   const [resetMessage, setResetMessage] = useState("");
   const [resetError, setResetError] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
@@ -275,6 +309,8 @@ function App() {
   const [dutyLoading, setDutyLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [notificationLoading, setNotificationLoading] = useState(false);
+  const [notificationStatus, setNotificationStatus] = useState("");
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -373,19 +409,31 @@ function App() {
 
     const unsubKitchenWaste = onSnapshot(
       doc(db, "duties", "kitchenWaste"),
-      (snapshot) => setKitchenWasteState(snapshot.exists() ? normalizeDutyState(snapshot.data(), waterMembers.length) : emptyDutyState),
+      (snapshot) => setKitchenWasteState(
+        snapshot.exists()
+          ? normalizeDutyState(snapshot.data(), waterMembers.length)
+          : emptyDutyState
+      ),
       (err) => setError(err.message)
     );
 
     const unsubPolythene = onSnapshot(
       doc(db, "duties", "polythene"),
-      (snapshot) => setPolytheneState(snapshot.exists() ? normalizeDutyState(snapshot.data(), waterMembers.length) : emptyDutyState),
+      (snapshot) => setPolytheneState(
+        snapshot.exists()
+          ? normalizeDutyState(snapshot.data(), waterMembers.length)
+          : emptyDutyState
+      ),
       (err) => setError(err.message)
     );
 
     const unsubToiletCleaning = onSnapshot(
       doc(db, "duties", "toiletCleaning"),
-      (snapshot) => setToiletCleaningState(snapshot.exists() ? normalizeDutyState(snapshot.data(), waterMembers.length) : emptyDutyState),
+      (snapshot) => setToiletCleaningState(
+        snapshot.exists()
+          ? normalizeDutyState(snapshot.data(), waterMembers.length)
+          : emptyDutyState
+      ),
       (err) => setError(err.message)
     );
 
@@ -450,28 +498,49 @@ function App() {
 
   // Current scheduled positions
   const cookingCurrentIndex = useMemo(
-    () =>
-      getNextPendingIndex(
-        cookingState.currentIndex,
-        cookingState.completedIndices,
-        cookingTeams.length
-      ),
+    () => getNextPendingIndex(
+      cookingState.currentIndex,
+      cookingState.completedIndices,
+      cookingTeams.length
+    ),
     [cookingState]
   );
 
   const waterCurrentIndex = useMemo(
-    () =>
-      getNextPendingIndex(
-        waterState.currentIndex,
-        waterState.completedIndices,
-        waterMembers.length
-      ),
+    () => getNextPendingIndex(
+      waterState.currentIndex,
+      waterState.completedIndices,
+      waterMembers.length
+    ),
     [waterState]
   );
 
-  const kitchenWasteCurrentIndex = useMemo(() => getNextPendingIndex(kitchenWasteState.currentIndex, kitchenWasteState.completedIndices, kitchenWasteMembers.length), [kitchenWasteState]);
-  const polytheneCurrentIndex = useMemo(() => getNextPendingIndex(polytheneState.currentIndex, polytheneState.completedIndices, polytheneMembers.length), [polytheneState]);
-  const toiletCleaningCurrentIndex = useMemo(() => getNextPendingIndex(toiletCleaningState.currentIndex, toiletCleaningState.completedIndices, toiletCleaningMembers.length), [toiletCleaningState]);
+  const kitchenWasteCurrentIndex = useMemo(
+    () => getNextPendingIndex(
+      kitchenWasteState.currentIndex,
+      kitchenWasteState.completedIndices,
+      kitchenWasteMembers.length
+    ),
+    [kitchenWasteState]
+  );
+
+  const polytheneCurrentIndex = useMemo(
+    () => getNextPendingIndex(
+      polytheneState.currentIndex,
+      polytheneState.completedIndices,
+      polytheneMembers.length
+    ),
+    [polytheneState]
+  );
+
+  const toiletCleaningCurrentIndex = useMemo(
+    () => getNextPendingIndex(
+      toiletCleaningState.currentIndex,
+      toiletCleaningState.completedIndices,
+      toiletCleaningMembers.length
+    ),
+    [toiletCleaningState]
+  );
 
   const cookingCurrentTeam =
     cookingCurrentIndex >= 0 ? cookingTeams[cookingCurrentIndex] : null;
@@ -479,21 +548,38 @@ function App() {
   const waterCurrentPerson =
     waterCurrentIndex >= 0 ? waterMembers[waterCurrentIndex] : null;
 
-  // Automatically select scheduled cooking team.
   useEffect(() => {
     setSelectedCookingName(cookingCurrentTeam?.name || "");
   }, [cookingCurrentTeam]);
 
-  // Automatically select scheduled water person.
   useEffect(() => {
     setSelectedWaterName(waterCurrentPerson || "");
   }, [waterCurrentPerson]);
 
-  useEffect(() => setSelectedKitchenWasteName(kitchenWasteCurrentIndex >= 0 ? kitchenWasteMembers[kitchenWasteCurrentIndex] : ""), [kitchenWasteCurrentIndex]);
-  useEffect(() => setSelectedPolytheneName(polytheneCurrentIndex >= 0 ? polytheneMembers[polytheneCurrentIndex] : ""), [polytheneCurrentIndex]);
-  useEffect(() => setSelectedToiletCleaningName(toiletCleaningCurrentIndex >= 0 ? toiletCleaningMembers[toiletCleaningCurrentIndex] : ""), [toiletCleaningCurrentIndex]);
+  useEffect(() => {
+    setSelectedKitchenWasteName(
+      kitchenWasteCurrentIndex >= 0
+        ? kitchenWasteMembers[kitchenWasteCurrentIndex]
+        : ""
+    );
+  }, [kitchenWasteCurrentIndex]);
 
-  // Correct selection if selected team is already completed.
+  useEffect(() => {
+    setSelectedPolytheneName(
+      polytheneCurrentIndex >= 0
+        ? polytheneMembers[polytheneCurrentIndex]
+        : ""
+    );
+  }, [polytheneCurrentIndex]);
+
+  useEffect(() => {
+    setSelectedToiletCleaningName(
+      toiletCleaningCurrentIndex >= 0
+        ? toiletCleaningMembers[toiletCleaningCurrentIndex]
+        : ""
+    );
+  }, [toiletCleaningCurrentIndex]);
+
   useEffect(() => {
     const index = cookingTeams.findIndex(
       (team) => team.name === selectedCookingName
@@ -548,9 +634,32 @@ function App() {
     0
   );
 
-  const kitchenWasteMonthlyCounts = useMemo(() => kitchenWasteMembers.map((person) => monthlyHistory.filter((item) => item.type === "kitchenWaste" && item.actualName === person).length), [monthlyHistory]);
-  const polytheneMonthlyCounts = useMemo(() => polytheneMembers.map((person) => monthlyHistory.filter((item) => item.type === "polythene" && item.actualName === person).length), [monthlyHistory]);
-  const toiletCleaningMonthlyCounts = useMemo(() => toiletCleaningMembers.map((person) => monthlyHistory.filter((item) => item.type === "toiletCleaning" && item.actualName === person).length), [monthlyHistory]);
+  const kitchenWasteMonthlyCounts = useMemo(
+    () => kitchenWasteMembers.map((person) =>
+      monthlyHistory.filter(
+        (item) => item.type === "kitchenWaste" && item.actualName === person
+      ).length
+    ),
+    [monthlyHistory]
+  );
+
+  const polytheneMonthlyCounts = useMemo(
+    () => polytheneMembers.map((person) =>
+      monthlyHistory.filter(
+        (item) => item.type === "polythene" && item.actualName === person
+      ).length
+    ),
+    [monthlyHistory]
+  );
+
+  const toiletCleaningMonthlyCounts = useMemo(
+    () => toiletCleaningMembers.map((person) =>
+      monthlyHistory.filter(
+        (item) => item.type === "toiletCleaning" && item.actualName === person
+      ).length
+    ),
+    [monthlyHistory]
+  );
 
   async function handleLogin(event) {
     event.preventDefault();
@@ -566,7 +675,6 @@ function App() {
     }
   }
 
-  // Forgot Password
   async function handleForgotPassword() {
     setResetMessage("");
     setResetError("");
@@ -599,6 +707,34 @@ function App() {
     }
   }
 
+  async function handleEnableNotifications() {
+    if (!user || notificationLoading) return;
+
+    setNotificationLoading(true);
+    setNotificationStatus("");
+    setError("");
+    setMessage("");
+
+    try {
+      await enableNotificationsForUser(user);
+
+      setNotificationStatus(
+        language === "si"
+          ? "Notifications සාර්ථකව සක්‍රීය කළා!"
+          : "Notifications enabled successfully!"
+      );
+    } catch (err) {
+      console.error("Notification setup error:", err);
+
+      setError(
+        err.message ||
+        "Unable to enable notifications. Please try again."
+      );
+    } finally {
+      setNotificationLoading(false);
+    }
+  }
+
   async function handleLogout() {
     try {
       await signOut(auth);
@@ -613,26 +749,61 @@ function App() {
     }
   }
 
+  // Complete duty and notify the next assigned member(s).
   async function completeDuty(type) {
     if (!user || !isAdmin) {
       setError(t.adminOnly);
       return;
     }
+
     if (dutyLoading) return;
 
     const isCooking = type === "cooking";
-    const dutyMembers = type === "kitchenWaste" ? kitchenWasteMembers : type === "polythene" ? polytheneMembers : type === "toiletCleaning" ? toiletCleaningMembers : waterMembers;
+
+    const dutyMembers =
+      type === "kitchenWaste"
+        ? kitchenWasteMembers
+        : type === "polythene"
+          ? polytheneMembers
+          : type === "toiletCleaning"
+            ? toiletCleaningMembers
+            : waterMembers;
+
     const total = isCooking ? cookingTeams.length : dutyMembers.length;
+
     const stateByType = {
-      cooking: { selected: selectedCookingName, setSelected: setSelectedCookingName, collectionId: "cooking" },
-      water: { selected: selectedWaterName, setSelected: setSelectedWaterName, collectionId: "water" },
-      kitchenWaste: { selected: selectedKitchenWasteName, setSelected: setSelectedKitchenWasteName, collectionId: "kitchenWaste" },
-      polythene: { selected: selectedPolytheneName, setSelected: setSelectedPolytheneName, collectionId: "polythene" },
-      toiletCleaning: { selected: selectedToiletCleaningName, setSelected: setSelectedToiletCleaningName, collectionId: "toiletCleaning" },
+      cooking: {
+        selected: selectedCookingName,
+        setSelected: setSelectedCookingName,
+        collectionId: "cooking",
+      },
+      water: {
+        selected: selectedWaterName,
+        setSelected: setSelectedWaterName,
+        collectionId: "water",
+      },
+      kitchenWaste: {
+        selected: selectedKitchenWasteName,
+        setSelected: setSelectedKitchenWasteName,
+        collectionId: "kitchenWaste",
+      },
+      polythene: {
+        selected: selectedPolytheneName,
+        setSelected: setSelectedPolytheneName,
+        collectionId: "polythene",
+      },
+      toiletCleaning: {
+        selected: selectedToiletCleaningName,
+        setSelected: setSelectedToiletCleaningName,
+        collectionId: "toiletCleaning",
+      },
     };
+
     const config = stateByType[type];
     if (!config) return;
+
     const selectedName = config.selected;
+
     const actualIndex = isCooking
       ? cookingTeams.findIndex((team) => team.name === selectedName)
       : dutyMembers.indexOf(selectedName);
@@ -645,27 +816,57 @@ function App() {
     const dutyRef = doc(db, "duties", config.collectionId);
     const historyRef = doc(collection(db, "history"));
     const recordedMonth = getMonthKey();
+
     setDutyLoading(true);
     setError("");
     setMessage("");
+    setNotificationStatus("");
 
     try {
       const result = await runTransaction(db, async (transaction) => {
         const snapshot = await transaction.get(dutyRef);
-        const saved = normalizeDutyState(snapshot.exists() ? snapshot.data() : emptyDutyState, total);
+
+        const saved = normalizeDutyState(
+          snapshot.exists() ? snapshot.data() : emptyDutyState,
+          total
+        );
+
         const completed = [...saved.completedIndices];
-        const scheduledIndex = getNextPendingIndex(saved.currentIndex, completed, total);
 
-        if (scheduledIndex === -1) throw new Error("All duties in this cycle are already completed.");
-        if (completed.includes(actualIndex)) throw new Error(t.alreadyCompleted);
+        const scheduledIndex = getNextPendingIndex(
+          saved.currentIndex,
+          completed,
+          total
+        );
 
-        const scheduledName = isCooking ? cookingTeams[scheduledIndex].name : dutyMembers[scheduledIndex];
-        const actualName = isCooking ? cookingTeams[actualIndex].name : dutyMembers[actualIndex];
+        if (scheduledIndex === -1) {
+          throw new Error("All duties in this cycle are already completed.");
+        }
+
+        if (completed.includes(actualIndex)) {
+          throw new Error(t.alreadyCompleted);
+        }
+
+        const scheduledName = isCooking
+          ? cookingTeams[scheduledIndex].name
+          : dutyMembers[scheduledIndex];
+
+        const actualName = isCooking
+          ? cookingTeams[actualIndex].name
+          : dutyMembers[actualIndex];
+
         const isSubstitute = actualIndex !== scheduledIndex;
+
         const newCompleted = [...completed, actualIndex];
+
         let nextIndex = isSubstitute
           ? scheduledIndex
-          : getNextPendingIndex((scheduledIndex + 1) % total, newCompleted, total);
+          : getNextPendingIndex(
+              (scheduledIndex + 1) % total,
+              newCompleted,
+              total
+            );
+
         let nextCycle = saved.cycle;
         let cycleFinished = false;
 
@@ -675,12 +876,16 @@ function App() {
           nextCycle = saved.cycle + 1;
         }
 
-        transaction.set(dutyRef, {
-          currentIndex: nextIndex,
-          completedIndices: cycleFinished ? [] : newCompleted,
-          cycle: nextCycle,
-          updatedAt: serverTimestamp(),
-        }, { merge: true });
+        transaction.set(
+          dutyRef,
+          {
+            currentIndex: nextIndex,
+            completedIndices: cycleFinished ? [] : newCompleted,
+            cycle: nextCycle,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
 
         transaction.set(historyRef, {
           type,
@@ -694,12 +899,74 @@ function App() {
           createdAt: serverTimestamp(),
         });
 
-        const nextName = isCooking ? cookingTeams[nextIndex]?.name || "" : dutyMembers[nextIndex] || "";
-        return { cycleFinished, nextName };
+        const nextName = isCooking
+          ? cookingTeams[nextIndex]?.name || ""
+          : dutyMembers[nextIndex] || "";
+
+        // For cooking, send to every member in the next team.
+        const notificationName = isCooking
+          ? cookingTeams[nextIndex]?.members.join(" + ") || ""
+          : nextName;
+
+        return {
+          cycleFinished,
+          nextName,
+          notificationName,
+          isSubstitute,
+        };
       });
 
       setMessage(result.cycleFinished ? t.cycleFinished : t.success);
+
       config.setSelected(result.nextName);
+
+      // A substitute does not change the scheduled assignment.
+      // Therefore, do not send a new assignment notification.
+      if (!result.isSubstitute && result.notificationName) {
+        try {
+          const idToken = await user.getIdToken();
+
+          const response = await fetch("/api/send-duty-notification", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({
+              type,
+              nextName: result.notificationName,
+            }),
+          });
+
+          const notificationResult = await response.json();
+
+          if (!response.ok) {
+            throw new Error(
+              notificationResult.error || "Notification sending failed."
+            );
+          }
+
+          setNotificationStatus(
+            language === "si"
+              ? `Notification යැවූ devices ගණන: ${notificationResult.sent}`
+              : `Notification sent: ${notificationResult.sent} device(s).`
+          );
+        } catch (notificationError) {
+          console.error("Notification sending error:", notificationError);
+
+          setNotificationStatus(
+            language === "si"
+              ? "Duty එක සම්පූර්ණයි. නමුත් Notification යැවීමට නොහැකි වුණා."
+              : "Duty completed, but notification could not be sent."
+          );
+        }
+      } else if (result.isSubstitute) {
+        setNotificationStatus(
+          language === "si"
+            ? "ආදේශකයෙකු රාජකාරිය කළ නිසා අලුත් Notification එකක් යැව්වේ නැහැ."
+            : "No new notification sent because a substitute completed the duty."
+        );
+      }
     } catch (err) {
       console.error(`${type} completion error:`, err);
       setError(err.message || t.error);
@@ -738,7 +1005,6 @@ function App() {
 
       const documents = snapshot.docs;
 
-      // Firestore batch limit is 500 operations.
       for (let i = 0; i < documents.length; i += 500) {
         const batch = writeBatch(db);
         const chunk = documents.slice(i, i + 500);
@@ -1017,16 +1283,30 @@ function App() {
             </div>
 
             {individualDuties.map((duty) => {
-              const counts = duty.id === "kitchenWaste" ? kitchenWasteMonthlyCounts : duty.id === "polythene" ? polytheneMonthlyCounts : toiletCleaningMonthlyCounts;
+              const counts =
+                duty.id === "kitchenWaste"
+                  ? kitchenWasteMonthlyCounts
+                  : duty.id === "polythene"
+                    ? polytheneMonthlyCounts
+                    : toiletCleaningMonthlyCounts;
+
               return (
                 <div style={styles.contentCard} key={`${duty.id}-monthly`}>
                   <div style={styles.chartTitleRow}>
                     <h3>{duty.icon} {t[duty.id]}</h3>
-                    <strong style={styles.totalCount}>{counts.reduce((sum, value) => sum + value, 0)}</strong>
+                    <strong style={styles.totalCount}>
+                      {counts.reduce((sum, value) => sum + value, 0)}
+                    </strong>
                   </div>
+
                   <div style={styles.chartGrid}>
                     {duty.members.map((person, index) => (
-                      <MonthlyDutyCard key={person} title={person} count={counts[index]} t={t} />
+                      <MonthlyDutyCard
+                        key={person}
+                        title={person}
+                        count={counts[index]}
+                        t={t}
+                      />
                     ))}
                   </div>
                 </div>
@@ -1245,49 +1525,132 @@ function App() {
         )}
 
         {individualDuties.map((duty) => {
-          const dutyState = duty.id === "kitchenWaste" ? kitchenWasteState : duty.id === "polythene" ? polytheneState : toiletCleaningState;
-          const currentIndex = duty.id === "kitchenWaste" ? kitchenWasteCurrentIndex : duty.id === "polythene" ? polytheneCurrentIndex : toiletCleaningCurrentIndex;
-          const selectedName = duty.id === "kitchenWaste" ? selectedKitchenWasteName : duty.id === "polythene" ? selectedPolytheneName : selectedToiletCleaningName;
-          const setSelectedName = duty.id === "kitchenWaste" ? setSelectedKitchenWasteName : duty.id === "polythene" ? setSelectedPolytheneName : setSelectedToiletCleaningName;
+          const dutyState =
+            duty.id === "kitchenWaste"
+              ? kitchenWasteState
+              : duty.id === "polythene"
+                ? polytheneState
+                : toiletCleaningState;
+
+          const currentIndex =
+            duty.id === "kitchenWaste"
+              ? kitchenWasteCurrentIndex
+              : duty.id === "polythene"
+                ? polytheneCurrentIndex
+                : toiletCleaningCurrentIndex;
+
+          const selectedName =
+            duty.id === "kitchenWaste"
+              ? selectedKitchenWasteName
+              : duty.id === "polythene"
+                ? selectedPolytheneName
+                : selectedToiletCleaningName;
+
+          const setSelectedName =
+            duty.id === "kitchenWaste"
+              ? setSelectedKitchenWasteName
+              : duty.id === "polythene"
+                ? setSelectedPolytheneName
+                : setSelectedToiletCleaningName;
+
           const title = t[duty.id];
           const dutyMembers = duty.members;
+
           return page === duty.page ? (
             <section key={duty.id}>
               <div style={styles.contentCard}>
                 <h2>{duty.icon} {title}</h2>
                 <p style={styles.muted}>{t.substituteNote}</p>
+
                 <div style={styles.highlightCard}>
                   <small>{t.scheduled}</small>
-                  <h1>{currentIndex >= 0 ? dutyMembers[currentIndex] : "-"}</h1>
+                  <h1>
+                    {currentIndex >= 0 ? dutyMembers[currentIndex] : "-"}
+                  </h1>
                   <small>{t.currentCycle}: {dutyState.cycle}</small>
                 </div>
+
                 {isAdmin ? (
                   <>
                     <h3>{t.selectPerson}</h3>
-                    <select style={styles.input} value={selectedName} onChange={(e) => setSelectedName(e.target.value)} disabled={dutyLoading || currentIndex === -1}>
+
+                    <select
+                      style={styles.input}
+                      value={selectedName}
+                      onChange={(e) => setSelectedName(e.target.value)}
+                      disabled={dutyLoading || currentIndex === -1}
+                    >
                       <option value="">{t.choose}</option>
+
                       {dutyMembers.map((person, index) => {
-                        const done = dutyState.completedIndices.includes(index);
-                        return <option key={person} value={person} disabled={done}>
-                          {person}{index === currentIndex ? " (Scheduled)" : ""}{done ? ` - ${t.alreadyDone}` : ""}
-                        </option>;
+                        const done =
+                          dutyState.completedIndices.includes(index);
+
+                        return (
+                          <option
+                            key={person}
+                            value={person}
+                            disabled={done}
+                          >
+                            {person}
+                            {index === currentIndex ? " (Scheduled)" : ""}
+                            {done ? ` - ${t.alreadyDone}` : ""}
+                          </option>
+                        );
                       })}
                     </select>
-                    <p style={styles.smallText}>{t.actual}: {selectedName || "-"}</p>
+
+                    <p style={styles.smallText}>
+                      {t.actual}: {selectedName || "-"}
+                    </p>
+
                     <button
-                      style={{ ...styles.primaryButton, opacity: dutyLoading || currentIndex === -1 || !selectedName || dutyState.completedIndices.includes(dutyMembers.indexOf(selectedName)) ? 0.55 : 1 }}
-                      disabled={dutyLoading || currentIndex === -1 || !selectedName || dutyMembers.indexOf(selectedName) < 0 || dutyState.completedIndices.includes(dutyMembers.indexOf(selectedName))}
+                      style={{
+                        ...styles.primaryButton,
+                        opacity:
+                          dutyLoading ||
+                          currentIndex === -1 ||
+                          !selectedName ||
+                          dutyState.completedIndices.includes(
+                            dutyMembers.indexOf(selectedName)
+                          )
+                            ? 0.55
+                            : 1,
+                      }}
+                      disabled={
+                        dutyLoading ||
+                        currentIndex === -1 ||
+                        !selectedName ||
+                        dutyMembers.indexOf(selectedName) < 0 ||
+                        dutyState.completedIndices.includes(
+                          dutyMembers.indexOf(selectedName)
+                        )
+                      }
                       onClick={() => completeDuty(duty.type)}
                     >
-                      {dutyLoading ? t.loading : (language === "si" ? "රාජකාරිය සම්පූර්ණයි" : `Mark ${duty.titleEn} Completed`)}
+                      {dutyLoading
+                        ? t.loading
+                        : language === "si"
+                          ? "රාජකාරිය සම්පූර්ණයි"
+                          : `Mark ${duty.titleEn} Completed`}
                     </button>
                   </>
-                ) : <p style={styles.muted}>{t.adminOnly}</p>}
+                ) : (
+                  <p style={styles.muted}>{t.adminOnly}</p>
+                )}
               </div>
+
               <div style={styles.contentCard}>
                 <h3>{title}</h3>
+
                 {dutyMembers.map((person, index) => (
-                  <DutyRow key={person} name={`${index + 1}. ${person}`} completed={dutyState.completedIndices.includes(index)} current={currentIndex === index} t={t} />
+                  <DutyRow
+                    key={person}
+                    name={`${index + 1}. ${person}`}
+                    completed={dutyState.completedIndices.includes(index)}
+                    current={currentIndex === index}
+                    t={t}
+                  />
                 ))}
               </div>
             </section>
@@ -1370,7 +1733,17 @@ function App() {
               history.map((item) => (
                 <div key={item.id} style={styles.historyCard}>
                   <strong>
-                    {item.type === "cooking" ? "🍳 Cooking" : item.type === "water" ? "💧 Water" : item.type === "kitchenWaste" ? "🪣 Kitchen Waste" : item.type === "polythene" ? "♻️ Polythene" : item.type === "toiletCleaning" ? "🚽 Toilet Cleaning" : item.type}
+                    {item.type === "cooking"
+                      ? "🍳 Cooking"
+                      : item.type === "water"
+                        ? "💧 Water"
+                        : item.type === "kitchenWaste"
+                          ? "🪣 Kitchen Waste"
+                          : item.type === "polythene"
+                            ? "♻️ Polythene"
+                            : item.type === "toiletCleaning"
+                              ? "🚽 Toilet Cleaning"
+                              : item.type}
                   </strong>
 
                   <p>{t.scheduled}: {item.scheduledName}</p>
@@ -1420,6 +1793,25 @@ function App() {
               <strong>Account</strong>
               <p>{user.email}</p>
               <p>{isAdmin ? "Administrator" : "Member"}</p>
+            </div>
+
+            <div style={styles.infoBox}>
+              <strong>Notifications</strong>
+              <p>Enable notifications to receive new duty assignments.</p>
+
+              <button
+                style={styles.primaryButton}
+                onClick={handleEnableNotifications}
+                disabled={notificationLoading}
+              >
+                {notificationLoading
+                  ? "Enabling..."
+                  : "🔔 Enable Notifications"}
+              </button>
+
+              {notificationStatus && (
+                <p>{notificationStatus}</p>
+              )}
             </div>
           </section>
         )}
