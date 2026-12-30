@@ -1,8 +1,25 @@
 
 import { initializeApp } from "firebase/app";
+
 import { getAuth } from "firebase/auth";
-import { getFirestore, collection, query, where, getDocs, doc, setDoc, serverTimestamp } from "firebase/firestore";
-import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
+
+import {
+  getFirestore,
+  collection,
+  query,
+  where,
+  getDocs,
+  doc,
+  setDoc,
+  serverTimestamp
+} from "firebase/firestore";
+
+import {
+  getMessaging,
+  getToken,
+  isSupported,
+  onMessage
+} from "firebase/messaging";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCtvcaOJrIrZPnPCgdi2L-PCna9aVwLLOc",
@@ -29,7 +46,9 @@ export async function enableNotificationsForUser(user) {
   }
 
   if (!(await isSupported())) {
-    throw new Error("Firebase Messaging is not supported in this browser.");
+    throw new Error(
+      "Firebase Messaging is not supported in this browser."
+    );
   }
 
   let permission = Notification.permission;
@@ -42,24 +61,29 @@ export async function enableNotificationsForUser(user) {
     throw new Error("Notification permission was not granted.");
   }
 
+  // Register Firebase Messaging Service Worker separately
   const registration = await navigator.serviceWorker.register(
-  "/firebase-messaging-sw.js"
-);
+    "/fcm/firebase-messaging-sw.js",
+    {
+      scope: "/fcm/"
+    }
+  );
 
-await navigator.serviceWorker.ready;
+  await registration.update();
 
-const activeRegistration = await navigator.serviceWorker.getRegistration(
-  "/"
-);
+  const activeRegistration = registration;
 
-if (!activeRegistration?.active) {
-  throw new Error("Service Worker is not active yet. Please refresh and try again.");
-}
+  if (!activeRegistration.active) {
+    throw new Error(
+      "Firebase Service Worker is not active yet. Please refresh and try again."
+    );
+  }
 
   const messaging = getMessaging(app);
 
   const token = await getToken(messaging, {
-    vapidKey: "BJ9UXRnj5r9dNsQXmKNCbr7MYo7FEvsJlJUU2IwZo4tAM3OVV4mi_xWS6EJzMI6yJuMYhbLmGcyntT2SKbZIcTs",
+    vapidKey:
+      "BJ9UXRnj5r9dNsQXmKNCbr7MYo7FEvsJlJUU2IwZo4tAM3OVV4mi_xWS6EJzMI6yJuMYhbLmGcyntT2SKbZIcTs",
     serviceWorkerRegistration: activeRegistration
   });
 
@@ -75,11 +99,15 @@ if (!activeRegistration?.active) {
   const profileSnapshot = await getDocs(profileQuery);
 
   if (profileSnapshot.empty) {
-    throw new Error("Your account is not linked to a Bodima member profile.");
+    throw new Error(
+      "Your account is not linked to a Bodima member profile."
+    );
   }
 
   if (profileSnapshot.size !== 1) {
-    throw new Error("Multiple member profiles found for this account.");
+    throw new Error(
+      "Multiple member profiles found for this account."
+    );
   }
 
   const profile = profileSnapshot.docs[0];
@@ -97,7 +125,9 @@ if (!activeRegistration?.active) {
 
 // Foreground notification listener
 export async function listenForNotifications(callback) {
-  if (!(await isSupported())) return null;
+  if (!(await isSupported())) {
+    return null;
+  }
 
   const messaging = getMessaging(app);
 

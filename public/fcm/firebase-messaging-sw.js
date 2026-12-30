@@ -18,7 +18,7 @@ messaging.onBackgroundMessage((payload) => {
 
   self.registration.showNotification(title, {
     body: payload.notification?.body || "You have a new duty assignment.",
-    icon: "/vite.svg"
+    icon: "/icons/icon-192.png"
   });
 });
 
