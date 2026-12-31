@@ -6,6 +6,7 @@ import {
   signOut,
   sendPasswordResetEmail,
 } from "firebase/auth";
+
 import {
   collection,
   doc,
@@ -100,7 +101,20 @@ const translations = {
     toiletCleaning: "Toilet Cleaning",
     members: "Members",
     history: "History",
+    specialNotices: "Special Notices",
     settings: "Settings",
+
+    noticeTitle: "Notice Title",
+    noticeMessage: "Notice Message",
+    sendNotice: "Send Notice to All Members",
+    noNotices: "No special notices yet.",
+    noticeSent: "Special notice sent successfully!",
+    noticeConfirm: "Send this notice to all members?",
+    noticeTitleRequired: "Please enter a notice title.",
+    noticeMessageRequired: "Please enter a notice message.",
+    noticeTitleLimit: "Notice title cannot exceed 80 characters.",
+    noticeMessageLimit: "Notice message cannot exceed 1000 characters.",
+
     logout: "Logout",
     welcome: "Welcome to Boarding Mate",
     totalMembers: "Total Members",
@@ -156,7 +170,20 @@ const translations = {
     toiletCleaning: "වැසිකිළිය පිරිසිදු කිරීම",
     members: "සාමාජිකයන්",
     history: "ඉතිහාසය",
+    specialNotices: "විශේෂ නිවේදන",
     settings: "සැකසුම්",
+
+    noticeTitle: "නිවේදනයේ මාතෘකාව",
+    noticeMessage: "නිවේදනය",
+    sendNotice: "සියලුම සාමාජිකයන්ට යවන්න",
+    noNotices: "තවමත් විශේෂ නිවේදන නැත.",
+    noticeSent: "විශේෂ නිවේදනය සාර්ථකව යැව්වා!",
+    noticeConfirm: "මෙම නිවේදනය සියලුම සාමාජිකයන්ට යවන්නද?",
+    noticeTitleRequired: "නිවේදනයේ මාතෘකාව ඇතුළත් කරන්න.",
+    noticeMessageRequired: "නිවේදනය ඇතුළත් කරන්න.",
+    noticeTitleLimit: "මාතෘකාව අකුරු 80කට සීමා විය යුතුයි.",
+    noticeMessageLimit: "නිවේදනය අකුරු 1000කට සීමා විය යුතුයි.",
+
     logout: "ඉවත් වන්න",
     welcome: "Boarding Mate වෙත සාදරයෙන් පිළිගනිමු",
     totalMembers: "මුළු සාමාජිකයන්",
@@ -302,8 +329,14 @@ function App() {
 
   const [history, setHistory] = useState([]);
   const [monthlyHistory, setMonthlyHistory] = useState([]);
-
   const [historyDeleting, setHistoryDeleting] = useState(false);
+
+  // Special Notices states
+  const [specialNotices, setSpecialNotices] = useState([]);
+  const [noticesLoading, setNoticesLoading] = useState(true);
+  const [noticeTitle, setNoticeTitle] = useState("");
+  const [noticeMessage, setNoticeMessage] = useState("");
+  const [noticeSending, setNoticeSending] = useState(false);
 
   const [monthKey, setMonthKey] = useState(getMonthKey);
   const [dutyLoading, setDutyLoading] = useState(false);
@@ -333,8 +366,12 @@ function App() {
 
       if (!currentUser) {
         setAuthLoading(false);
+        setSpecialNotices([]);
+        setNoticesLoading(false);
         return;
       }
+
+      setAuthLoading(true);
 
       if (currentUser.uid === ADMIN_UID) {
         setIsAdmin(true);
@@ -364,6 +401,7 @@ function App() {
     if (!user) return;
 
     setMembersLoading(true);
+    setNoticesLoading(true);
 
     const unsubMembers = onSnapshot(
       collection(db, "users"),
@@ -459,6 +497,31 @@ function App() {
       }
     );
 
+    // Special Notices listener
+    const noticesQuery = query(
+      collection(db, "specialNotices"),
+      orderBy("createdAt", "desc"),
+      limit(50)
+    );
+
+    const unsubNotices = onSnapshot(
+      noticesQuery,
+      (snapshot) => {
+        setSpecialNotices(
+          snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }))
+        );
+        setNoticesLoading(false);
+      },
+      (err) => {
+        console.error("Special notices listener error:", err);
+        setNoticesLoading(false);
+        setError(err.message);
+      }
+    );
+
     return () => {
       unsubMembers();
       unsubCooking();
@@ -467,6 +530,7 @@ function App() {
       unsubPolythene();
       unsubToiletCleaning();
       unsubHistory();
+      unsubNotices();
     };
   }, [user]);
 
@@ -707,6 +771,83 @@ function App() {
     }
   }
 
+  // Send Special Notice - Admin only
+  async function handleSendSpecialNotice(event) {
+    event.preventDefault();
+
+    if (!user || !isAdmin || noticeSending) return;
+
+    const cleanTitle = noticeTitle.trim();
+    const cleanMessage = noticeMessage.trim();
+
+    if (!cleanTitle) {
+      setError(t.noticeTitleRequired);
+      return;
+    }
+
+    if (!cleanMessage) {
+      setError(t.noticeMessageRequired);
+      return;
+    }
+
+    if (cleanTitle.length > 80) {
+      setError(t.noticeTitleLimit);
+      return;
+    }
+
+    if (cleanMessage.length > 1000) {
+      setError(t.noticeMessageLimit);
+      return;
+    }
+
+    const confirmed = window.confirm(t.noticeConfirm);
+    if (!confirmed) return;
+
+    setNoticeSending(true);
+    setError("");
+    setMessage("");
+    setNotificationStatus("");
+
+    try {
+      const idToken = await user.getIdToken();
+
+      const response = await fetch("/api/send-special-notice", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          title: cleanTitle,
+          message: cleanMessage,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || "Failed to send special notice."
+        );
+      }
+
+      setNoticeTitle("");
+      setNoticeMessage("");
+      setMessage(t.noticeSent);
+
+      setNotificationStatus(
+        language === "si"
+          ? `Notification යැවූ Devices: ${result.sent} / ${result.totalDevices}. අසාර්ථක: ${result.failed}`
+          : `Notifications sent: ${result.sent} / ${result.totalDevices}. Failed: ${result.failed}`
+      );
+    } catch (err) {
+      console.error("Special notice sending error:", err);
+      setError(err.message || t.error);
+    } finally {
+      setNoticeSending(false);
+    }
+  }
+
   async function handleEnableNotifications() {
     if (!user || notificationLoading) return;
 
@@ -744,6 +885,10 @@ function App() {
       setSelectedKitchenWasteName("");
       setSelectedPolytheneName("");
       setSelectedToiletCleaningName("");
+      setSpecialNotices([]);
+      setNoticeTitle("");
+      setNoticeMessage("");
+      setNotificationStatus("");
     } catch (err) {
       setError(err.message);
     }
@@ -903,7 +1048,6 @@ function App() {
           ? cookingTeams[nextIndex]?.name || ""
           : dutyMembers[nextIndex] || "";
 
-        // For cooking, send to every member in the next team.
         const notificationName = isCooking
           ? cookingTeams[nextIndex]?.members.join(" + ") || ""
           : nextName;
@@ -920,8 +1064,6 @@ function App() {
 
       config.setSelected(result.nextName);
 
-      // A substitute does not change the scheduled assignment.
-      // Therefore, do not send a new assignment notification.
       if (!result.isSubstitute && result.notificationName) {
         try {
           const idToken = await user.getIdToken();
@@ -1111,6 +1253,7 @@ function App() {
     { id: "toiletCleaning", label: t.toiletCleaning, icon: "🚽" },
     { id: "members", label: t.members, icon: "👥" },
     { id: "history", label: t.history, icon: "📜" },
+    { id: "specialNotices", label: t.specialNotices, icon: "📢" },
     { id: "settings", label: t.settings, icon: "⚙️" },
   ];
 
@@ -1774,6 +1917,117 @@ function App() {
           </section>
         )}
 
+        {/* SPECIAL NOTICES PAGE */}
+        {page === "specialNotices" && (
+          <section>
+            {/* Admin Notice Composer */}
+            {isAdmin && (
+              <div style={styles.contentCard}>
+                <h2>📢 {t.specialNotices}</h2>
+
+                <form onSubmit={handleSendSpecialNotice}>
+                  <label style={styles.label}>
+                    {t.noticeTitle}
+                  </label>
+
+                  <input
+                    type="text"
+                    style={styles.input}
+                    value={noticeTitle}
+                    onChange={(e) => setNoticeTitle(e.target.value)}
+                    maxLength={80}
+                    placeholder={t.noticeTitle}
+                    required
+                  />
+
+                  <p style={styles.smallText}>
+                    {noticeTitle.length}/80
+                  </p>
+
+                  <label style={styles.label}>
+                    {t.noticeMessage}
+                  </label>
+
+                  <textarea
+                    value={noticeMessage}
+                    onChange={(e) => setNoticeMessage(e.target.value)}
+                    maxLength={1000}
+                    rows={6}
+                    required
+                    placeholder={t.noticeMessage}
+                    style={{
+                      ...styles.input,
+                      resize: "vertical",
+                      fontFamily: "inherit",
+                      lineHeight: 1.6,
+                    }}
+                  />
+
+                  <p style={styles.smallText}>
+                    {noticeMessage.length}/1000
+                  </p>
+
+                  <button
+                    type="submit"
+                    style={{
+                      ...styles.primaryButton,
+                      opacity: noticeSending ? 0.6 : 1,
+                      cursor: noticeSending ? "not-allowed" : "pointer",
+                    }}
+                    disabled={noticeSending}
+                  >
+                    {noticeSending
+                      ? language === "si"
+                        ? "යවමින්..."
+                        : "Sending..."
+                      : `📢 ${t.sendNotice}`}
+                  </button>
+                </form>
+
+                {notificationStatus && (
+                  <p style={styles.successText}>
+                    {notificationStatus}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Notices visible to all logged-in members */}
+            <div style={styles.contentCard}>
+              <h2>📢 {t.specialNotices}</h2>
+
+              {noticesLoading ? (
+                <p>{t.loading}</p>
+              ) : specialNotices.length === 0 ? (
+                <p style={styles.muted}>{t.noNotices}</p>
+              ) : (
+                specialNotices.map((notice) => (
+                  <div
+                    key={notice.id}
+                    style={styles.noticeCard}
+                  >
+                    <div style={styles.noticeCardHeader}>
+                      <h3 style={styles.noticeCardTitle}>
+                        📢 {notice.title}
+                      </h3>
+                    </div>
+
+                    <p style={styles.noticeCardMessage}>
+                      {notice.message}
+                    </p>
+
+                    <p style={styles.smallText}>
+                      {notice.createdAt?.toDate
+                        ? notice.createdAt.toDate().toLocaleString()
+                        : ""}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        )}
+
         {page === "settings" && (
           <section style={styles.contentCard}>
             <h2>⚙️ {t.settings}</h2>
@@ -1797,7 +2051,7 @@ function App() {
 
             <div style={styles.infoBox}>
               <strong>Notifications</strong>
-              <p>Enable notifications to receive new duty assignments.</p>
+              <p>Enable notifications to receive new duty assignments and special notices.</p>
 
               <button
                 style={styles.primaryButton}
@@ -1810,7 +2064,9 @@ function App() {
               </button>
 
               {notificationStatus && (
-                <p>{notificationStatus}</p>
+                <p style={styles.successText}>
+                  {notificationStatus}
+                </p>
               )}
             </div>
           </section>
@@ -1964,17 +2220,17 @@ const styles = {
   },
 
   navigation: {
-    display: "flex",
-    flexDirection: "row",
-    flexWrap: "nowrap",
-    alignItems: "center",
-    gap: 9,
-    marginTop: 0,
-    overflowX: "auto",
-    overflowY: "hidden",
-    padding: "3px 0 7px",
-    scrollbarWidth: "thin",
-  },
+  display: "flex",
+  flexDirection: "row",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: 9,
+  marginTop: 0,
+  overflowX: "visible",
+  overflowY: "visible",
+  padding: "3px 0 7px",
+  scrollbarWidth: "thin",
+},
 
   navButton: {
     border: "none",
@@ -2222,6 +2478,35 @@ const styles = {
     borderBottom: "1px solid #eee5da",
     padding: "16px 5px",
     overflowWrap: "anywhere",
+  },
+
+  noticeCard: {
+    background: "#fffaf4",
+    border: "1px solid #f0e4d6",
+    borderRadius: 14,
+    padding: 18,
+    marginTop: 15,
+    overflowWrap: "anywhere",
+  },
+
+  noticeCardHeader: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+
+  noticeCardTitle: {
+    margin: "0 0 10px",
+    color: "#b85d12",
+    overflowWrap: "anywhere",
+  },
+
+  noticeCardMessage: {
+    whiteSpace: "pre-wrap",
+    lineHeight: 1.7,
+    fontSize: 14,
+    margin: "5px 0 15px",
   },
 
   substituteBadge: {
