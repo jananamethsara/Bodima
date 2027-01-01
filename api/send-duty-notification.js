@@ -115,8 +115,7 @@ export default async function handler(req, res) {
 
       matchedMembers.push(userData.name || userDoc.id);
 
-      // Read tokens directly from the member document.
-      // authUid is not required when the FCM token exists here.
+      // Read tokens from member document
       const tokenSnapshot = await userDoc.ref
         .collection("fcmTokens")
         .get();
@@ -142,6 +141,25 @@ export default async function handler(req, res) {
       });
     }
 
+    // Sinhala duty messages
+    const dutyMessages = {
+      cooking: "ඊළඟට උයන්න තියෙන්නේ",
+      water: "ඊළඟට වතුර ගේන්න තියෙන්නේ",
+      kitchenWaste: "ඊළඟට කුස්සියේ කසළ ඉවත් කරන්න තියෙන්නේ",
+      polythene: "ඊළඟට පොලිතීන් ඉවත් කරන්න තියෙන්නේ",
+      toiletCleaning: "ඊළඟට වැසිකිළිය පිරිසිදු කරන්න තියෙන්නේ",
+    };
+
+    const dutyMessage = dutyMessages[type];
+
+    // Sinhala member names
+    const assignedNames = memberNames.join(" සහ ");
+
+    const notificationTitle = "බෝඩිම – ඔබේ ඊළඟ වැඩේ 🔔";
+
+    const notificationBody =
+      `${dutyMessage} ${assignedNames}, ඔයාලටයි. 😊`;
+
     // Send only to assigned members
     let sent = 0;
     let failed = 0;
@@ -153,8 +171,8 @@ export default async function handler(req, res) {
         tokens: batch,
 
         notification: {
-          title: "Bodima - New Duty Assignment",
-          body: `You have been assigned: ${type}`,
+          title: notificationTitle,
+          body: notificationBody,
         },
 
         data: {
