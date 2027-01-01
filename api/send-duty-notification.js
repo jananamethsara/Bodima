@@ -153,9 +153,9 @@ export default async function handler(req, res) {
         tokens: batch,
 
         notification: {
-          title: "Bodima - New Duty Assignment",
-          body: `You have been assigned: ${type}`,
-        },
+  title: "🏠 Bodima | New Duty Assignment",
+  body: `Hello ${memberNames.join(" & ")}! 👋 You have a new duty assignment: ${type}. Please complete your duty on time. Thank you! ❤️`,
+},
 
         data: {
           dutyType: type,
