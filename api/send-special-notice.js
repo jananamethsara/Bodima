@@ -24,7 +24,9 @@ function getFirebaseAdmin() {
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
-    return res.status(405).json({ error: "Method not allowed." });
+    return res.status(405).json({
+      error: "Method not allowed.",
+    });
   }
 
   try {
@@ -34,6 +36,7 @@ export default async function handler(req, res) {
 
     // Verify logged-in user
     const authorization = req.headers.authorization || "";
+
     const idToken = authorization.startsWith("Bearer ")
       ? authorization.substring(7)
       : "";
@@ -98,36 +101,53 @@ export default async function handler(req, res) {
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    // Get every registered notification token
+    // Get all registered notification tokens
     const tokenSnapshot = await db
       .collectionGroup("fcmTokens")
       .get();
 
-    const uniqueTokens = [
-      ...new Set(
-        tokenSnapshot.docs
-          .map((tokenDoc) => tokenDoc.data().token)
-          .filter((token) => typeof token === "string" && token.trim())
-      ),
-    ];
+    // Map unique tokens to their Firestore document references
+    const tokenMap = new Map();
+
+    for (const tokenDoc of tokenSnapshot.docs) {
+      const token = tokenDoc.data().token;
+
+      if (typeof token === "string" && token.trim()) {
+        const cleanToken = token.trim();
+
+        if (!tokenMap.has(cleanToken)) {
+          tokenMap.set(cleanToken, []);
+        }
+
+        tokenMap.get(cleanToken).push(tokenDoc.ref);
+      }
+    }
+
+    const uniqueTokens = [...tokenMap.keys()];
 
     let sent = 0;
     let failed = 0;
+    let removedTokens = 0;
 
-    // FCM allows up to 500 tokens per multicast request
+    const failureDetails = [];
+
+    // Send notifications in batches of 500
     for (let i = 0; i < uniqueTokens.length; i += 500) {
       const tokenBatch = uniqueTokens.slice(i, i + 500);
 
       const result = await messaging.sendEachForMulticast({
         tokens: tokenBatch,
+
         notification: {
           title: cleanTitle,
           body: cleanMessage,
         },
+
         data: {
           type: "special_notice",
           noticeId: noticeRef.id,
         },
+
         webpush: {
           notification: {
             title: cleanTitle,
@@ -135,6 +155,7 @@ export default async function handler(req, res) {
             icon: "/icons/icon-192.png",
             badge: "/icons/icon-192.png",
           },
+
           fcmOptions: {
             link: "https://bodima-six.vercel.app/",
           },
@@ -143,6 +164,36 @@ export default async function handler(req, res) {
 
       sent += result.successCount;
       failed += result.failureCount;
+
+      // Check individual failed tokens
+      for (let j = 0; j < result.responses.length; j++) {
+        const response = result.responses[j];
+
+        if (!response.success) {
+          const errorCode =
+            response.error?.code || "unknown";
+
+          failureDetails.push({
+            code: errorCode,
+          });
+
+          // Remove only confirmed invalid tokens
+          if (
+            errorCode ===
+              "messaging/registration-token-not-registered" ||
+            errorCode ===
+              "messaging/invalid-registration-token"
+          ) {
+            const token = tokenBatch[j];
+            const refs = tokenMap.get(token) || [];
+
+            for (const ref of refs) {
+              await ref.delete();
+              removedTokens++;
+            }
+          }
+        }
+      }
     }
 
     return res.status(200).json({
@@ -151,7 +202,10 @@ export default async function handler(req, res) {
       sent,
       failed,
       totalDevices: uniqueTokens.length,
+      removedTokens,
+      failureDetails,
     });
+
   } catch (error) {
     console.error("Special notice error:", error);
 
