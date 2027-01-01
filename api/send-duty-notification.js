@@ -25,16 +25,16 @@ function getFirebaseAdmin() {
     throw new Error("FIREBASE_SERVICE_ACCOUNT is not configured.");
   }
 
-  const serviceAccount = JSON.parse(serviceAccountText);
-
   return initializeApp({
-    credential: cert(serviceAccount),
+    credential: cert(JSON.parse(serviceAccountText)),
   });
 }
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
-    return res.status(405).json({ error: "Method not allowed." });
+    return res.status(405).json({
+      error: "Method not allowed.",
+    });
   }
 
   try {
@@ -42,14 +42,17 @@ export default async function handler(req, res) {
     const db = getFirestore(app);
     const messaging = getMessaging(app);
 
-    // Verify the logged-in user
+    // Verify authentication
     const authorization = req.headers.authorization || "";
+
     const idToken = authorization.startsWith("Bearer ")
       ? authorization.substring(7)
       : "";
 
     if (!idToken) {
-      return res.status(401).json({ error: "Authentication required." });
+      return res.status(401).json({
+        error: "Authentication required.",
+      });
     }
 
     const decodedToken = await getAuth(app).verifyIdToken(idToken);
@@ -67,42 +70,53 @@ export default async function handler(req, res) {
     }
 
     if (!isAdmin) {
-      return res.status(403).json({ error: "Admin access required." });
+      return res.status(403).json({
+        error: "Admin access required.",
+      });
     }
 
     const { type, nextName } = req.body || {};
 
     if (!ALLOWED_DUTIES.includes(type)) {
-      return res.status(400).json({ error: "Invalid duty type." });
+      return res.status(400).json({
+        error: "Invalid duty type.",
+      });
     }
 
     if (typeof nextName !== "string" || !nextName.trim()) {
-      return res.status(400).json({ error: "Invalid next assignment." });
+      return res.status(400).json({
+        error: "Invalid next assignment.",
+      });
     }
 
-    // Cooking assignments contain multiple member names.
+    // Get assigned member names
     const memberNames =
       type === "cooking"
         ? nextName.split(" + ").map((name) => name.trim())
         : [nextName.trim()];
 
     if (memberNames.some((name) => !name)) {
-      return res.status(400).json({ error: "Invalid member names." });
+      return res.status(400).json({
+        error: "Invalid member names.",
+      });
     }
 
-    // Find the relevant member profiles.
+    // Find assigned members
     const usersSnapshot = await db
       .collection("users")
       .where("name", "in", memberNames)
       .get();
 
     const tokens = [];
+    const matchedMembers = [];
 
     for (const userDoc of usersSnapshot.docs) {
       const userData = userDoc.data();
 
-      if (!userData.authUid) continue;
+      matchedMembers.push(userData.name || userDoc.id);
 
+      // Read tokens directly from the member document.
+      // authUid is not required when the FCM token exists here.
       const tokenSnapshot = await userDoc.ref
         .collection("fcmTokens")
         .get();
@@ -110,8 +124,8 @@ export default async function handler(req, res) {
       for (const tokenDoc of tokenSnapshot.docs) {
         const token = tokenDoc.data().token;
 
-        if (typeof token === "string" && token) {
-          tokens.push(token);
+        if (typeof token === "string" && token.trim()) {
+          tokens.push(token.trim());
         }
       }
     }
@@ -122,28 +136,45 @@ export default async function handler(req, res) {
       return res.status(200).json({
         success: true,
         sent: 0,
-        message: "No registered notification devices found.",
+        failed: 0,
+        matchedMembers,
+        message: "No notification tokens found for assigned members.",
       });
     }
 
-    // Send notifications only to the next assigned member(s).
-    const result = await messaging.sendEachForMulticast({
-      tokens: uniqueTokens,
-      notification: {
-        title: "Bodima - New Duty Assignment",
-        body: `You have been assigned: ${type}`,
-      },
-      data: {
-        dutyType: type,
-        nextName,
-      },
-    });
+    // Send only to assigned members
+    let sent = 0;
+    let failed = 0;
+
+    for (let i = 0; i < uniqueTokens.length; i += 500) {
+      const batch = uniqueTokens.slice(i, i + 500);
+
+      const result = await messaging.sendEachForMulticast({
+        tokens: batch,
+
+        notification: {
+          title: "Bodima - New Duty Assignment",
+          body: `You have been assigned: ${type}`,
+        },
+
+        data: {
+          dutyType: type,
+          nextName,
+        },
+      });
+
+      sent += result.successCount;
+      failed += result.failureCount;
+    }
 
     return res.status(200).json({
       success: true,
-      sent: result.successCount,
-      failed: result.failureCount,
+      sent,
+      failed,
+      matchedMembers,
+      totalDevices: uniqueTokens.length,
     });
+
   } catch (error) {
     console.error("Duty notification error:", error);
 
