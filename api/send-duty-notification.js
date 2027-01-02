@@ -153,8 +153,14 @@ export default async function handler(req, res) {
         tokens: batch,
 
         notification: {
-  title: "🏠 Bodima | New Duty Assignment",
-  body: `Hello ${memberNames.join(" & ")}! 👋 You have a new duty assignment: ${type}. Please complete your duty on time. Thank you! ❤️`,
+  title: "🏠 Bodima | අලුත් රාජකාරියක්",
+  body: `ආයුබෝවන් ${memberNames.join(" සහ ")}! 👋 ඔබට අලුත් ${
+  type === "cooking" ? "ආහාර පිසීමේ" :
+  type === "water" ? "ජල" :
+  type === "kitchenWaste" ? "මුළුතැන්ගෙයි අපද්‍රව්‍ය බැහැර කිරීමේ" :
+  type === "polythene" ? "පොලිතීන් බැහැර කිරීමේ" :
+  "වැසිකිළි පිරිසිදු කිරීමේ"
+} රාජකාරියක් පැවරී ඇත. කරුණාකර නියමිත වේලාවට එය අවසන් කරන්න. ස්තුතියි! ❤️`,
 },
 
         data: {
